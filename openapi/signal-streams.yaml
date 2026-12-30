@@ -1,0 +1,446 @@
+openapi: 3.1.0
+info:
+  title: AuthZero signal streams
+  version: 0.3.0
+  description: Your applications learn within seconds that a session ended, that a user was suspended or deleted, or that a passkey changed. This is the transmitter of the OpenID Shared Signals Framework 1.0, with delivery by push (RFC 8935) of Security Event Tokens (RFC 8417). Callers present an access token for the built-in resource `{issuer}/ssf`, issued to a client acting for itself that an administrator listed. The tenant comes from the host, never from the request.
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+  contact:
+    name: AuthZero
+    url: https://developers.authzero.dev
+    email: isroil@authzero.dev
+servers:
+  - url: https://{tenant}.{domain}
+    variables:
+      tenant:
+        default: your-tenant
+      domain:
+        default: authzero.dev
+security:
+  - oauth:
+      - ssf.read
+paths:
+  /.well-known/ssf-configuration:
+    get:
+      operationId: getTransmitter
+      summary: Read what this transmitter offers
+      security: []
+      responses:
+        "200":
+          description: The transmitter configuration metadata
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Transmitter"
+  /.well-known/oauth-protected-resource/ssf:
+    get:
+      operationId: getResourceMetadata
+      summary: RFC 9728 metadata for the built-in resource
+      security: []
+      responses:
+        "200":
+          description: The protected resource metadata
+          content:
+            application/json:
+              schema:
+                type: object
+  /ssf/streams:
+    post:
+      operationId: createStream
+      summary: Create the stream of this client
+      description: A client has one stream. Only push is offered, so delivery is required.
+      security:
+        - oauth:
+            - ssf.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/NewStream"
+      responses:
+        "201":
+          description: The stream
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stream"
+        default:
+          $ref: "#/components/responses/Error"
+    get:
+      operationId: getStream
+      summary: Read the stream of this client
+      description: Without stream_id the answer is a list with the stream, or an empty list.
+      parameters:
+        - $ref: "#/components/parameters/StreamID"
+      responses:
+        "200":
+          description: The stream, or a list
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: "#/components/schemas/Stream"
+                  - type: array
+                    items:
+                      $ref: "#/components/schemas/Stream"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: updateStream
+      summary: Change some properties of the stream
+      description: Properties that you leave out stay. When you send delivery, send the authorization_header again, or none is used.
+      security:
+        - oauth:
+            - ssf.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StreamChange"
+      responses:
+        "200":
+          description: The stream
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stream"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: replaceStream
+      summary: Replace the properties of the stream
+      description: Properties that you leave out are removed. Delivery is required.
+      security:
+        - oauth:
+            - ssf.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/StreamChange"
+      responses:
+        "200":
+          description: The stream
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Stream"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteStream
+      summary: Delete the stream and the events that wait in it
+      security:
+        - oauth:
+            - ssf.manage
+      parameters:
+        - name: stream_id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "204":
+          description: Deleted
+        default:
+          $ref: "#/components/responses/Error"
+  /ssf/status:
+    get:
+      operationId: getStreamStatus
+      summary: Read whether the stream delivers
+      parameters:
+        - name: stream_id
+          in: query
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: The status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: setStreamStatus
+      summary: Pause the stream, turn it off, or turn it on again
+      description: A paused stream keeps its events for 30 days and sends them afterwards. A disabled one drops them. What an administrator paused or disabled is refused here with 403.
+      security:
+        - oauth:
+            - ssf.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Status"
+      responses:
+        "200":
+          description: The status
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Status"
+        default:
+          $ref: "#/components/responses/Error"
+  /ssf/verification:
+    post:
+      operationId: verifyStream
+      summary: Ask for a test event
+      description: The event arrives on the stream with your state. Ask at most once in 10 seconds.
+      security:
+        - oauth:
+            - ssf.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - stream_id
+              properties:
+                stream_id:
+                  type: string
+                state:
+                  type: string
+                  maxLength: 1000
+                  description: Comes back in the event.
+      responses:
+        "204":
+          description: The event is on its way
+        default:
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    oauth:
+      type: oauth2
+      description: An access token of a client for `resource={issuer}/ssf`, with the DPoP proof if the token is bound to a key. A client has these scopes only when an administrator listed it.
+      flows:
+        clientCredentials:
+          tokenUrl: https://your-tenant.authzero.dev/oauth/token
+          scopes:
+            ssf.read: Read the stream and its status
+            ssf.manage: Create, change and delete the stream. It includes reading.
+  parameters:
+    StreamID:
+      name: stream_id
+      in: query
+      schema:
+        type: string
+  responses:
+    Error:
+      description: The request was refused
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          enum:
+            - invalid_request
+            - invalid_token
+            - invalid_dpop_proof
+            - insufficient_scope
+            - access_denied
+            - not_found
+            - stream_exists
+            - too_many_requests
+            - unavailable
+        error_description:
+          type: string
+    EventType:
+      type: string
+      enum:
+        - https://schemas.openid.net/secevent/caep/event-type/session-revoked
+        - https://schemas.openid.net/secevent/caep/event-type/credential-change
+        - https://schemas.openid.net/secevent/risc/event-type/account-disabled
+        - https://schemas.openid.net/secevent/risc/event-type/account-enabled
+        - https://schemas.openid.net/secevent/risc/event-type/account-purged
+    Transmitter:
+      type: object
+      additionalProperties: false
+      required:
+        - spec_version
+        - issuer
+        - jwks_uri
+        - delivery_methods_supported
+        - configuration_endpoint
+        - status_endpoint
+        - verification_endpoint
+        - authorization_schemes
+        - default_subjects
+      properties:
+        spec_version:
+          type: string
+          const: 1_0
+        issuer:
+          type: string
+          format: uri
+        jwks_uri:
+          type: string
+          format: uri
+        delivery_methods_supported:
+          type: array
+          items:
+            type: string
+            const: urn:ietf:rfc:8935
+        configuration_endpoint:
+          type: string
+          format: uri
+        status_endpoint:
+          type: string
+          format: uri
+        verification_endpoint:
+          type: string
+          format: uri
+        authorization_schemes:
+          type: array
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - spec_urn
+            properties:
+              spec_urn:
+                type: string
+                const: urn:ietf:rfc:6749
+        default_subjects:
+          type: string
+          const: ALL
+    Delivery:
+      type: object
+      additionalProperties: false
+      required:
+        - method
+        - endpoint_url
+      properties:
+        method:
+          type: string
+          const: urn:ietf:rfc:8935
+        endpoint_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: A public HTTPS address. Development tenants may use localhost.
+    NewDelivery:
+      type: object
+      required:
+        - method
+        - endpoint_url
+      properties:
+        method:
+          type: string
+          const: urn:ietf:rfc:8935
+        endpoint_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: A public HTTPS address. Development tenants may use localhost.
+        authorization_header:
+          type: string
+          maxLength: 4096
+          description: Sent with each event as the Authorization header. It is never shown again.
+    NewStream:
+      type: object
+      required:
+        - delivery
+      properties:
+        delivery:
+          $ref: "#/components/schemas/NewDelivery"
+        events_requested:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+          description: Event types. Without it you get all of them. Unknown ones are ignored.
+        description:
+          type: string
+          maxLength: 500
+    StreamChange:
+      type: object
+      required:
+        - stream_id
+      properties:
+        stream_id:
+          type: string
+        delivery:
+          $ref: "#/components/schemas/NewDelivery"
+        events_requested:
+          type: array
+          maxItems: 50
+          items:
+            type: string
+        description:
+          type: string
+          maxLength: 500
+    Stream:
+      type: object
+      additionalProperties: false
+      required:
+        - stream_id
+        - iss
+        - aud
+        - events_supported
+        - events_delivered
+        - delivery
+        - min_verification_interval
+      properties:
+        stream_id:
+          type: string
+          format: uuid
+        iss:
+          type: string
+          format: uri
+        aud:
+          type: string
+          description: The client ID.
+        events_supported:
+          type: array
+          items:
+            $ref: "#/components/schemas/EventType"
+        events_requested:
+          type: array
+          items:
+            type: string
+        events_delivered:
+          type: array
+          items:
+            $ref: "#/components/schemas/EventType"
+        delivery:
+          $ref: "#/components/schemas/Delivery"
+        min_verification_interval:
+          type: integer
+          description: Seconds between two requests for a test event.
+        description:
+          type: string
+    Status:
+      type: object
+      required:
+        - stream_id
+        - status
+      properties:
+        stream_id:
+          type: string
+        status:
+          type: string
+          enum:
+            - enabled
+            - paused
+            - disabled
+        reason:
+          type: string
+          maxLength: 500

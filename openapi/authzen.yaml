@@ -1,0 +1,776 @@
+openapi: 3.1.0
+info:
+  title: AuthZero AuthZEN API
+  version: 0.3.0
+  description: The OpenID AuthZEN Authorization API 1.0 (Final, 11 January 2026), served by each tenant's issuer. Callers present an access token for the tenant's built-in resource `{issuer}/access` with the scope `authzero:evaluate`, issued to a client acting for itself; subject and resource search need `authzero:search` instead. A denial that a person can lift follows the AuthZEN Access Request and Approval Profile 1.0, draft of 18 December 2026. The tenant comes from the host, never from the request.
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+  contact:
+    name: AuthZero
+    url: https://developers.authzero.dev
+    email: isroil@authzero.dev
+servers:
+  - url: https://{tenant}.{domain}
+    variables:
+      tenant:
+        default: your-tenant
+      domain:
+        default: authzero.dev
+security:
+  - bearer: []
+paths:
+  /.well-known/authzen-configuration:
+    get:
+      operationId: getConfiguration
+      summary: The PDP metadata
+      security: []
+      responses:
+        "200":
+          description: The endpoints this PDP offers
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - policy_decision_point
+                  - access_evaluation_endpoint
+                  - access_evaluations_endpoint
+                  - search_action_endpoint
+                properties:
+                  policy_decision_point:
+                    type: string
+                    format: uri
+                  access_evaluation_endpoint:
+                    type: string
+                    format: uri
+                  access_evaluations_endpoint:
+                    type: string
+                    format: uri
+                  search_action_endpoint:
+                    type: string
+                    format: uri
+                  search_subject_endpoint:
+                    type: string
+                    format: uri
+                  search_resource_endpoint:
+                    type: string
+                    format: uri
+                  access_request_endpoint:
+                    type: string
+                    format: uri
+                  capabilities:
+                    type: array
+                    items:
+                      type: string
+  /.well-known/oauth-protected-resource/access:
+    get:
+      operationId: getResourceMetadata
+      summary: RFC 9728 metadata for the built-in AuthZEN resource
+      security: []
+      responses:
+        "200":
+          description: The protected resource metadata
+          content:
+            application/json:
+              schema:
+                type: object
+  /access/v1/evaluation:
+    post:
+      operationId: evaluate
+      summary: Decide one request
+      parameters:
+        - $ref: "#/components/parameters/RequestID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Evaluation"
+      responses:
+        "200":
+          description: The decision; a denial is also 200
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Decision"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /access/v1/evaluations:
+    post:
+      operationId: evaluateMany
+      summary: Decide up to 100 requests in one transaction, in order
+      parameters:
+        - $ref: "#/components/parameters/RequestID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/EvaluationDefaults"
+                - type: object
+                  properties:
+                    evaluations:
+                      type: array
+                      maxItems: 100
+                      items:
+                        $ref: "#/components/schemas/EvaluationDefaults"
+                    options:
+                      type: object
+                      properties:
+                        evaluations_semantic:
+                          type: string
+                          enum:
+                            - execute_all
+                            - deny_on_first_deny
+                            - permit_on_first_permit
+                          default: execute_all
+      responses:
+        "200":
+          description: The decisions in request order, up to where the semantic stopped
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - evaluations
+                properties:
+                  evaluations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Decision"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "413":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+  /access/v1/requests:
+    post:
+      operationId: requestAccess
+      summary: Ask a person to lift a denial
+      description: Only for a denial with `context.access_request`. Send the same subject, action, resource and context again, with the `binding_token`. The holders of the role get an email and answer on a page of the tenant. The same request while one waits returns that one. A client may add `business_justification` to the context; the person sees it as the words of the application. `items` and `callback` are not supported; subscribe to the webhook `approval.decided` instead.
+      parameters:
+        - $ref: "#/components/parameters/RequestID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/AccessRequest"
+      responses:
+        "201":
+          description: The task. A person who said no in the last 24 hours is not asked again, and the status is `denied` at once
+          headers:
+            Location:
+              schema:
+                type: string
+                format: uri
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessTask"
+        "400":
+          $ref: "#/components/responses/AccessProblem"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "410":
+          $ref: "#/components/responses/AccessProblem"
+        "413":
+          $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/AccessProblem"
+        "500":
+          $ref: "#/components/responses/Error"
+  /access/v1/requests/{request}:
+    get:
+      operationId: getAccessRequest
+      summary: Read how a request for access stands
+      description: "With `Prefer: wait=50` the answer comes when a person has decided, or after that many seconds, 60 at most. So nobody has to ask again and again."
+      parameters:
+        - $ref: "#/components/parameters/RequestID"
+        - name: request
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: Prefer
+          in: header
+          required: false
+          schema:
+            type: string
+          description: For example wait=50 (RFC 7240)
+      responses:
+        "200":
+          description: The task, and with a yes the approval to send in `context.approval`
+          headers:
+            Retry-After:
+              schema:
+                type: integer
+              description: Only while the request waits
+            Preference-Applied:
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessTask"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "404":
+          $ref: "#/components/responses/AccessProblem"
+        "429":
+          $ref: "#/components/responses/AccessProblem"
+        "500":
+          $ref: "#/components/responses/Error"
+  /access/v1/search/action:
+    post:
+      operationId: searchActions
+      summary: The permissions a subject holds in an organization, or with a resource of a defined type the actions allowed on it; sorted, never paged
+      description: If the tenant's own engine decides about the resource type, the actions are those the engine lists.
+      parameters:
+        - $ref: "#/components/parameters/RequestID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - subject
+              properties:
+                subject:
+                  $ref: "#/components/schemas/Subject"
+                resource:
+                  $ref: "#/components/schemas/Entity"
+                context:
+                  $ref: "#/components/schemas/Context"
+      responses:
+        "200":
+          description: The actions; empty when a guardrail stops the subject
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - results
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - name
+                      properties:
+                        name:
+                          type: string
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+        "501":
+          $ref: "#/components/responses/NotSearchable"
+        "503":
+          $ref: "#/components/responses/EngineUnavailable"
+  /access/v1/search/subject:
+    post:
+      operationId: searchSubjects
+      summary: The users the action is allowed for on the resource, decided one by one with the evaluation rules
+      description: Searches the members of the organization in `context.organization`, or of the tenant's default organization. A page holds at most 100 subjects; `page.next_token` is empty when the search is done. A token is bound to the model revision, and a model change ends the search with 400. If the tenant's own engine decides about the resource type, it is asked about each member. A page can then hold few subjects, or none, and still have a `next_token`.
+      parameters:
+        - $ref: "#/components/parameters/RequestID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - subject
+                - action
+                - resource
+              properties:
+                subject:
+                  type: object
+                  required:
+                    - type
+                  properties:
+                    type:
+                      type: string
+                      enum:
+                        - user
+                action:
+                  type: object
+                  required:
+                    - name
+                  properties:
+                    name:
+                      type: string
+                resource:
+                  $ref: "#/components/schemas/Entity"
+                context:
+                  $ref: "#/components/schemas/Context"
+                page:
+                  $ref: "#/components/schemas/Page"
+      responses:
+        "200":
+          description: One page of subjects; the id is the user's external ID when set
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - results
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - type
+                        - id
+                      properties:
+                        type:
+                          type: string
+                        id:
+                          type: string
+                  page:
+                    $ref: "#/components/schemas/Page"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+        "501":
+          $ref: "#/components/responses/NotSearchable"
+        "503":
+          $ref: "#/components/responses/EngineUnavailable"
+  /access/v1/search/resource:
+    post:
+      operationId: searchResources
+      summary: The resources of a type on which the action is allowed for the subject
+      description: Only resources named in stored relationships of the organization are candidates, so resources reached only through a role or a property relation are not found. Paging works as for subject search. If the tenant's own engine decides about the resource type, the resources are those the engine lists.
+      parameters:
+        - $ref: "#/components/parameters/RequestID"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - subject
+                - action
+                - resource
+              properties:
+                subject:
+                  $ref: "#/components/schemas/Subject"
+                action:
+                  type: object
+                  required:
+                    - name
+                  properties:
+                    name:
+                      type: string
+                resource:
+                  type: object
+                  required:
+                    - type
+                  properties:
+                    type:
+                      type: string
+                context:
+                  $ref: "#/components/schemas/Context"
+                page:
+                  $ref: "#/components/schemas/Page"
+      responses:
+        "200":
+          description: One page of resources
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - results
+                properties:
+                  results:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - type
+                        - id
+                      properties:
+                        type:
+                          type: string
+                        id:
+                          type: string
+                  page:
+                    $ref: "#/components/schemas/Page"
+        "400":
+          $ref: "#/components/responses/Error"
+        "401":
+          $ref: "#/components/responses/Error"
+        "403":
+          $ref: "#/components/responses/Error"
+        "500":
+          $ref: "#/components/responses/Error"
+        "501":
+          $ref: "#/components/responses/NotSearchable"
+        "503":
+          $ref: "#/components/responses/EngineUnavailable"
+components:
+  securitySchemes:
+    bearer:
+      type: http
+      scheme: bearer
+  parameters:
+    RequestID:
+      name: X-Request-ID
+      in: header
+      required: false
+      description: Echoed in the response
+      schema:
+        type: string
+  responses:
+    Error:
+      description: A transport error; a denial is never an error
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - error
+            properties:
+              error:
+                type: string
+                enum:
+                  - invalid_request
+                  - invalid_token
+                  - invalid_dpop_proof
+                  - insufficient_scope
+                  - engine_refused
+                  - not_supported
+                  - server_error
+              error_description:
+                type: string
+    AccessProblem:
+      description: A problem of the access request (RFC 9457)
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required:
+              - type
+              - title
+              - status
+              - code
+            properties:
+              type:
+                type: string
+                enum:
+                  - about:blank
+                  - urn:openid:authzen:access-request:error:not_requestable
+                  - urn:openid:authzen:access-request:error:invalid_denial_binding
+                  - urn:openid:authzen:access-request:error:expired_denial
+                  - urn:openid:authzen:access-request:error:unknown_task
+              title:
+                type: string
+              status:
+                type: integer
+              code:
+                type: string
+                enum:
+                  - invalid_request
+                  - not_requestable
+                  - invalid_denial_binding
+                  - expired_denial
+                  - unknown_task
+                  - rate_limited
+                  - too_many_requests
+              detail:
+                type: string
+    NotSearchable:
+      description: The tenant's own authorization engine decides about this resource type and does not offer this list
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - error
+            properties:
+              error:
+                type: string
+                const: not_supported
+              error_description:
+                type: string
+    EngineUnavailable:
+      description: The tenant's own authorization engine decides about this resource type and gave no usable list
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - error
+            properties:
+              error:
+                type: string
+                const: engine_unavailable
+              error_description:
+                type: string
+  schemas:
+    Entity:
+      type: object
+      required:
+        - type
+        - id
+      properties:
+        type:
+          type: string
+        id:
+          type: string
+        properties:
+          type: object
+          description: Resource properties that resource type relations compare to the subject. A connected authorization engine receives the properties of every entity
+    Page:
+      type: object
+      properties:
+        token:
+          type: string
+          description: The token from a previous page
+        next_token:
+          type: string
+    Subject:
+      allOf:
+        - $ref: "#/components/schemas/Entity"
+        - description: "`user` or `client`; any other type is denied as `unknown_subject`. A user id may be the user ID or its external ID. `identity` is the word of the MCP binding (COAZ). Its id is the `sub` of an access token, which is a user, or a client when `context.agent` names the same one"
+    Context:
+      type: object
+      properties:
+        organization:
+          type: string
+          description: The organization's identifier; a membership must back it. Users default to the tenant's default organization
+        include_reasons:
+          type: boolean
+          default: false
+        agent:
+          type: string
+          description: The client that acts for the subject, as the MCP binding (COAZ) sends it. A judge and a person who is asked see it. It never widens a decision
+        approval:
+          type: object
+          description: The `approval` of a finished access request. It counts only for the client, subject, action, resource and context it was given for
+          required:
+            - id
+          properties:
+            id:
+              type: string
+              format: uuid
+      additionalProperties:
+        description: Passed to a connected authorization engine
+    EvaluationDefaults:
+      type: object
+      properties:
+        subject:
+          $ref: "#/components/schemas/Subject"
+        action:
+          type: object
+          required:
+            - name
+          properties:
+            name:
+              type: string
+              description: A permission, namespace:action, or an action of the resource's type
+            properties:
+              type: object
+              description: Passed to a connected authorization engine
+        resource:
+          $ref: "#/components/schemas/Entity"
+        context:
+          $ref: "#/components/schemas/Context"
+    Evaluation:
+      allOf:
+        - $ref: "#/components/schemas/EvaluationDefaults"
+        - required:
+            - subject
+            - action
+            - resource
+    Decision:
+      type: object
+      required:
+        - decision
+      properties:
+        decision:
+          type: boolean
+        context:
+          type: object
+          description: "`reason` and `model_revision` when include_reasons is true; an allow never names the role. A denial that a person can lift always has `reason` and `access_request`. A caller that does not know them reads a denial, which it is"
+          properties:
+            reason:
+              type: string
+              description: The rule that decided. `engine_allows` and `engine_denies` come from the tenant's own authorization engine; `engine_refused` means it rejected the question and `engine_unavailable` that it gave no usable answer, and both deny. `approval_required` means that a person has to approve. After an approval was sent, it can also be `approval_expired`, `out_of_scope` when the approval is for something else, `grant_pending` when nobody has answered yet, and `policy_denied` when a person said no.
+            model_revision:
+              type: integer
+            next_action:
+              type: string
+              enum:
+                - request
+                - retry
+              description: Only when an approval was sent that does not count
+            retry_after:
+              type: integer
+            access_request:
+              type: object
+              required:
+                - endpoint
+                - expires_at
+                - binding_token
+              properties:
+                endpoint:
+                  type: string
+                  format: uri
+                expires_at:
+                  type: string
+                  format: date-time
+                  description: Until when a person can be asked with this denial
+                binding_token:
+                  type: string
+                  description: Opaque. Ties the request to this denial
+            approval:
+              type: object
+              description: The approval that made this an allow
+              required:
+                - id
+                - approved_until
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                approved_until:
+                  type: string
+                  format: date-time
+    AccessRequest:
+      type: object
+      required:
+        - subject
+        - action
+        - resource
+        - denial
+      properties:
+        subject:
+          $ref: "#/components/schemas/Subject"
+        action:
+          type: object
+          required:
+            - name
+          properties:
+            name:
+              type: string
+            properties:
+              type: object
+        resource:
+          $ref: "#/components/schemas/Entity"
+        context:
+          type: object
+          description: The context of the denied question, unchanged
+          properties:
+            organization:
+              type: string
+            business_justification:
+              type: string
+              maxLength: 500
+              description: Why it is needed. The person sees it as words of the application
+          additionalProperties:
+            description: As in the denied question
+        denial:
+          type: object
+          required:
+            - expires_at
+            - binding_token
+          properties:
+            expires_at:
+              type: string
+              format: date-time
+            binding_token:
+              type: string
+            reason:
+              type: string
+    AccessTask:
+      type: object
+      required:
+        - task
+      properties:
+        task:
+          type: object
+          required:
+            - id
+            - status
+            - status_endpoint
+            - expires_at
+          properties:
+            id:
+              type: string
+              format: uuid
+            status:
+              type: string
+              enum:
+                - pending
+                - approved
+                - denied
+                - expired
+            status_endpoint:
+              type: string
+              format: uri
+            expires_at:
+              type: string
+              format: date-time
+        result:
+          type: object
+          description: Only when the status is `approved`
+          required:
+            - mode
+            - approval
+          properties:
+            mode:
+              type: string
+              const: reevaluate
+            approval:
+              type: object
+              required:
+                - id
+                - approved_at
+                - approved_until
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                approved_at:
+                  type: string
+                  format: date-time
+                approved_until:
+                  type: string
+                  format: date-time

@@ -1,0 +1,218 @@
+openapi: 3.1.0
+info:
+  title: AuthZero Connected accounts API
+  version: 0.3.0
+  description: A server of a tenant gets access tokens for the accounts that people have connected at outside services, also while the person is away. Callers present an access token for the built-in resource `{issuer}/connected-accounts`, issued to a client acting for itself. A client sees only the services that list it with without_person. The tenant comes from the host, never from the request.
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+  contact:
+    name: AuthZero
+    url: https://developers.authzero.dev
+    email: isroil@authzero.dev
+servers:
+  - url: https://{tenant}.{domain}
+    variables:
+      tenant:
+        default: your-tenant
+      domain:
+        default: authzero.dev
+security:
+  - oauth:
+      - authzero:connected_accounts
+paths:
+  /.well-known/oauth-protected-resource/connected-accounts:
+    get:
+      operationId: getResourceMetadata
+      summary: RFC 9728 metadata for the built-in resource of connected accounts
+      security: []
+      responses:
+        "200":
+          description: The protected resource metadata
+          content:
+            application/json:
+              schema:
+                type: object
+  /connected-accounts/v1/users/{user}:
+    parameters:
+      - $ref: "#/components/parameters/User"
+    get:
+      operationId: listAccountsOfUser
+      summary: List the services your client may use, and whether the user has connected an account
+      responses:
+        "200":
+          description: The services, by key
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - accounts
+                properties:
+                  accounts:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Account"
+        default:
+          $ref: "#/components/responses/Error"
+  /connected-accounts/v1/users/{user}/services/{service}:
+    parameters:
+      - $ref: "#/components/parameters/User"
+      - $ref: "#/components/parameters/Service"
+    delete:
+      operationId: disconnectAccount
+      summary: Disconnect the account of a user
+      description: The tokens are deleted here and revoked at the service, if it offers that.
+      responses:
+        "204":
+          description: Disconnected
+        default:
+          $ref: "#/components/responses/Error"
+  /connected-accounts/v1/users/{user}/services/{service}/token:
+    parameters:
+      - $ref: "#/components/parameters/User"
+      - $ref: "#/components/parameters/Service"
+    post:
+      operationId: getAccountToken
+      summary: Get an access token of the service that works
+      description: The token is renewed first if it ends within two minutes. Every token that is handed out is recorded with your client. If the user has to connect the account first, the answer is 409 with connect_uri.
+      requestBody:
+        required: false
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                renew:
+                  type: boolean
+                  default: false
+                  description: Ask for a new token because the service refused the last one. A token younger than one minute is returned again.
+      responses:
+        "200":
+          description: The token
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - access_token
+                  - token_type
+                  - scopes
+                properties:
+                  access_token:
+                    type: string
+                  token_type:
+                    type: string
+                    const: Bearer
+                  expires_at:
+                    type: string
+                    format: date-time
+                    description: Absent if the service did not say when the token ends.
+                  scopes:
+                    type: array
+                    items:
+                      type: string
+        default:
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    oauth:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: /oauth/token
+          scopes:
+            authzero:connected_accounts: Use the connected accounts of the tenant's users
+  parameters:
+    User:
+      name: user
+      in: path
+      required: true
+      description: The identifier of the user, the sub of their tokens.
+      schema:
+        type: string
+        format: uuid
+    Service:
+      name: service
+      in: path
+      required: true
+      description: The key of the service.
+      schema:
+        type: string
+        pattern: ^[a-z][a-z0-9-]{0,39}$
+  schemas:
+    Account:
+      type: object
+      additionalProperties: false
+      required:
+        - service
+        - name
+        - state
+        - scopes
+        - connect_uri
+      properties:
+        service:
+          type: string
+        name:
+          type: string
+          description: The name of the service.
+        state:
+          type: string
+          enum:
+            - not_connected
+            - connected
+            - needs_reconnection
+        account:
+          type: string
+          description: The name of the account at the service.
+        scopes:
+          type: array
+          items:
+            type: string
+        connected_at:
+          type: string
+          format: date-time
+        connect_uri:
+          type: string
+          description: Send the user here to connect the account, with return_to if they should come back.
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          enum:
+            - invalid_request
+            - invalid_token
+            - invalid_dpop_proof
+            - insufficient_scope
+            - not_found
+            - not_connected
+            - needs_reconnection
+            - user_unavailable
+            - service_paused
+            - service_failing
+            - rate_limited
+            - server_error
+            - vault_unavailable
+        error_description:
+          type: string
+        connect_uri:
+          type: string
+          description: With not_connected and needs_reconnection.
+  responses:
+    Error:
+      description: The request was refused
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"

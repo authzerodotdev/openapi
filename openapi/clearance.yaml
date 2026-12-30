@@ -1,0 +1,134 @@
+openapi: 3.1.0
+info:
+  title: AuthZero Clearance for agents
+  version: 0.3.0
+  description: "What an agent needs beside Relay: news about the requests that wait for a person, and a way to say that its task is done. Callers present the same access token as at Relay, for the resource `{issuer}/relay`. An agent sees only its own requests, and only those of the task its token belongs to. With a token of a person it sees only the requests it made for that person. Nothing here can approve a request. That takes a person who is signed in."
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+  contact:
+    name: AuthZero
+    url: https://developers.authzero.dev
+    email: isroil@authzero.dev
+servers:
+  - url: https://{tenant}.{domain}
+    variables:
+      tenant:
+        default: your-tenant
+      domain:
+        default: authzero.dev
+security:
+  - oauth: []
+paths:
+  /clearance/v1/approvals/{approval}:
+    parameters:
+      - name: approval
+        in: path
+        required: true
+        description: The ID from the answer of Relay.
+        schema:
+          type: string
+          format: uuid
+    get:
+      operationId: getApproval
+      summary: Read where a request stands
+      description: The last resort. Prefer the header `Prefer` at Relay, the stream or a webhook, which tell you at once.
+      responses:
+        "200":
+          description: The request
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Approval"
+        default:
+          $ref: "#/components/responses/Error"
+  /clearance/v1/events:
+    get:
+      operationId: streamApprovals
+      summary: Hear at once when a person has answered
+      description: Server-sent events. Each event `approval` carries one request. Those that wait or were just answered come first. The stream ends after 10 minutes at most. Open it again then.
+      responses:
+        "200":
+          description: The stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        default:
+          $ref: "#/components/responses/Error"
+  /clearance/v1/tasks/{task}/finish:
+    parameters:
+      - name: task
+        in: path
+        required: true
+        description: The task the token belongs to.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: finishTask
+      summary: Say that the task is done; its tokens stop working
+      responses:
+        "204":
+          description: The task has ended
+        default:
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    oauth:
+      type: oauth2
+      description: A DPoP-bound or Bearer access token whose audience is `{issuer}/relay`.
+      flows:
+        clientCredentials:
+          tokenUrl: /oauth/token
+          scopes: {}
+        authorizationCode:
+          authorizationUrl: /oauth/authorize
+          tokenUrl: /oauth/token
+          scopes: {}
+  schemas:
+    Approval:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - status
+        - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+            - pending
+            - approved
+            - used
+            - denied
+            - expired
+          description: After approved, send the same request to Relay again. It passes once.
+        expires_at:
+          type: string
+          format: date-time
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          enum:
+            - invalid_token
+            - invalid_dpop_proof
+            - not_found
+            - rate_limited
+            - unavailable
+        error_description:
+          type: string
+  responses:
+    Error:
+      description: The request was refused
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"

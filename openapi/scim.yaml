@@ -1,0 +1,502 @@
+openapi: 3.1.0
+info:
+  title: AuthZero SCIM API
+  version: 0.3.0
+  description: The company's directory calls this API to create, change and suspend the users of a connection. It follows SCIM 2.0 (RFC 7643 and RFC 7644) and is served on each tenant's host. The bearer token belongs to the user sync of one connection and reaches only the users and groups of that sync. Attributes that are not listed here are accepted and ignored.
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+  contact:
+    name: AuthZero
+    url: https://developers.authzero.dev
+    email: isroil@authzero.dev
+servers:
+  - url: https://{tenant}.{installationDomain}/scim/v2
+    variables:
+      tenant:
+        default: your-tenant
+      installationDomain:
+        default: authzero.dev
+security:
+  - syncToken: []
+paths:
+  /ServiceProviderConfig:
+    get:
+      operationId: getServiceProviderConfig
+      summary: What this service supports
+      responses:
+        "200":
+          $ref: "#/components/responses/Document"
+        default:
+          $ref: "#/components/responses/Error"
+  /ResourceTypes:
+    get:
+      operationId: listResourceTypes
+      summary: The kinds of resources
+      responses:
+        "200":
+          $ref: "#/components/responses/Document"
+        default:
+          $ref: "#/components/responses/Error"
+  /Schemas:
+    get:
+      operationId: listSchemas
+      summary: The attributes of users and groups
+      responses:
+        "200":
+          $ref: "#/components/responses/Document"
+        default:
+          $ref: "#/components/responses/Error"
+  /Users:
+    get:
+      operationId: listScimUsers
+      summary: Find users
+      parameters:
+        - $ref: "#/components/parameters/Filter"
+        - $ref: "#/components/parameters/StartIndex"
+        - $ref: "#/components/parameters/Count"
+        - $ref: "#/components/parameters/Attributes"
+        - $ref: "#/components/parameters/ExcludedAttributes"
+      responses:
+        "200":
+          description: A page of users
+          content:
+            application/scim+json:
+              schema:
+                $ref: "#/components/schemas/ListResponse"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createScimUser
+      summary: Add a user
+      description: The address must be in a verified domain of the connection. If a user already has this address, the sync takes that user over. The user joins the organization of the connection.
+      requestBody:
+        $ref: "#/components/requestBodies/User"
+      responses:
+        "201":
+          description: The user
+          content:
+            application/scim+json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Error"
+  /Users/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      operationId: getScimUser
+      summary: Read a user
+      responses:
+        "200":
+          description: The user
+          content:
+            application/scim+json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: replaceScimUser
+      summary: Replace the attributes of a user
+      requestBody:
+        $ref: "#/components/requestBodies/User"
+      responses:
+        "200":
+          description: The user after the change
+          content:
+            application/scim+json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: patchScimUser
+      summary: Change some attributes of a user
+      description: 'With "active": false the user is suspended, and all sessions end.'
+      requestBody:
+        $ref: "#/components/requestBodies/Patch"
+      responses:
+        "200":
+          description: The user after the change
+          content:
+            application/scim+json:
+              schema:
+                $ref: "#/components/schemas/User"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteScimUser
+      summary: Delete a user
+      responses:
+        "204":
+          description: Deleted
+        default:
+          $ref: "#/components/responses/Error"
+  /Groups:
+    get:
+      operationId: listScimGroups
+      summary: Find groups
+      parameters:
+        - $ref: "#/components/parameters/Filter"
+        - $ref: "#/components/parameters/StartIndex"
+        - $ref: "#/components/parameters/Count"
+        - $ref: "#/components/parameters/Attributes"
+        - $ref: "#/components/parameters/ExcludedAttributes"
+      responses:
+        "200":
+          description: A page of groups
+          content:
+            application/scim+json:
+              schema:
+                $ref: "#/components/schemas/ListResponse"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: createScimGroup
+      summary: Add a group
+      requestBody:
+        $ref: "#/components/requestBodies/Group"
+      responses:
+        "201":
+          description: The group
+          content:
+            application/scim+json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        default:
+          $ref: "#/components/responses/Error"
+  /Groups/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ID"
+    get:
+      operationId: getScimGroup
+      summary: Read a group
+      parameters:
+        - $ref: "#/components/parameters/Attributes"
+        - $ref: "#/components/parameters/ExcludedAttributes"
+      responses:
+        "200":
+          description: The group
+          content:
+            application/scim+json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: replaceScimGroup
+      summary: Replace the name and the members of a group
+      requestBody:
+        $ref: "#/components/requestBodies/Group"
+      responses:
+        "200":
+          description: The group after the change
+          content:
+            application/scim+json:
+              schema:
+                $ref: "#/components/schemas/Group"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: patchScimGroup
+      summary: Rename a group, or add and remove members
+      requestBody:
+        $ref: "#/components/requestBodies/Patch"
+      responses:
+        "204":
+          description: Changed
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteScimGroup
+      summary: Delete a group
+      description: Its members lose the roles that came from it.
+      responses:
+        "204":
+          description: Deleted
+        default:
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    syncToken:
+      type: http
+      scheme: bearer
+      description: The token of a user sync. It starts with azscim_.
+  parameters:
+    ID:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    Filter:
+      name: filter
+      in: query
+      description: 'Comparisons with eq, joined by "and". Users: id, userName, externalId, emails.value. Groups: id, displayName, externalId, members.value.'
+      schema:
+        type: string
+        maxLength: 1024
+      example: userName eq "person@example.com"
+    StartIndex:
+      name: startIndex
+      in: query
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Count:
+      name: count
+      in: query
+      schema:
+        type: integer
+        minimum: 0
+        maximum: 200
+        default: 100
+    Attributes:
+      name: attributes
+      in: query
+      description: Only these attributes are returned, separated by commas.
+      schema:
+        type: string
+    ExcludedAttributes:
+      name: excludedAttributes
+      in: query
+      description: These attributes are left out, separated by commas.
+      schema:
+        type: string
+  requestBodies:
+    User:
+      required: true
+      content:
+        application/scim+json:
+          schema:
+            $ref: "#/components/schemas/User"
+        application/json:
+          schema:
+            $ref: "#/components/schemas/User"
+    Group:
+      required: true
+      content:
+        application/scim+json:
+          schema:
+            $ref: "#/components/schemas/Group"
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Group"
+    Patch:
+      required: true
+      content:
+        application/scim+json:
+          schema:
+            $ref: "#/components/schemas/Patch"
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Patch"
+  responses:
+    Document:
+      description: The document
+      content:
+        application/scim+json:
+          schema:
+            type: object
+    Error:
+      description: An error (RFC 7644, section 3.12)
+      content:
+        application/scim+json:
+          schema:
+            $ref: "#/components/schemas/Error"
+  schemas:
+    Meta:
+      type: object
+      readOnly: true
+      properties:
+        resourceType:
+          type: string
+        created:
+          type: string
+          format: date-time
+        lastModified:
+          type: string
+          format: date-time
+        location:
+          type: string
+          format: uri
+    User:
+      type: object
+      required:
+        - schemas
+        - userName
+      properties:
+        schemas:
+          type: array
+          items:
+            type: string
+          example:
+            - urn:ietf:params:scim:schemas:core:2.0:User
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+          description: Also the ID of the user in every other AuthZero API.
+        externalId:
+          type: string
+          maxLength: 255
+          description: The ID in the directory.
+        userName:
+          type: string
+          maxLength: 254
+          description: Unique in this sync, without regard to case.
+        displayName:
+          type: string
+          maxLength: 200
+        name:
+          type: object
+          properties:
+            formatted:
+              type: string
+            givenName:
+              type: string
+              maxLength: 200
+            familyName:
+              type: string
+              maxLength: 200
+        emails:
+          type: array
+          description: The primary address is used, or else the first. Without any, userName must be an address.
+          items:
+            type: object
+            properties:
+              value:
+                type: string
+                format: email
+              type:
+                type: string
+              primary:
+                type: boolean
+        active:
+          type: boolean
+          default: true
+        meta:
+          $ref: "#/components/schemas/Meta"
+    Group:
+      type: object
+      required:
+        - schemas
+        - displayName
+      properties:
+        schemas:
+          type: array
+          items:
+            type: string
+          example:
+            - urn:ietf:params:scim:schemas:core:2.0:Group
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        externalId:
+          type: string
+          maxLength: 255
+        displayName:
+          type: string
+          maxLength: 200
+        members:
+          type: array
+          items:
+            type: object
+            required:
+              - value
+            properties:
+              value:
+                type: string
+                description: The id of a user of this sync. Groups inside groups are not supported.
+        meta:
+          $ref: "#/components/schemas/Meta"
+    Patch:
+      type: object
+      required:
+        - schemas
+        - Operations
+      properties:
+        schemas:
+          type: array
+          items:
+            type: string
+          example:
+            - urn:ietf:params:scim:api:messages:2.0:PatchOp
+        Operations:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items:
+            type: object
+            required:
+              - op
+            properties:
+              op:
+                type: string
+                enum:
+                  - replace
+                  - add
+                  - remove
+                description: In any case.
+              path:
+                type: string
+                example: active
+              value:
+                example: false
+    ListResponse:
+      type: object
+      required:
+        - schemas
+        - totalResults
+        - startIndex
+        - itemsPerPage
+        - Resources
+      properties:
+        schemas:
+          type: array
+          items:
+            type: string
+          example:
+            - urn:ietf:params:scim:api:messages:2.0:ListResponse
+        totalResults:
+          type: integer
+        startIndex:
+          type: integer
+        itemsPerPage:
+          type: integer
+        Resources:
+          type: array
+          items:
+            type: object
+    Error:
+      type: object
+      required:
+        - schemas
+        - status
+      properties:
+        schemas:
+          type: array
+          items:
+            type: string
+          example:
+            - urn:ietf:params:scim:api:messages:2.0:Error
+        status:
+          type: string
+          example: "409"
+        scimType:
+          type: string
+          enum:
+            - invalidFilter
+            - invalidPath
+            - invalidSyntax
+            - invalidValue
+            - mutability
+            - noTarget
+            - tooMany
+            - uniqueness
+        detail:
+          type: string

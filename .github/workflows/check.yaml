@@ -1,0 +1,29 @@
+name: check
+on:
+  push: { branches: [main] }
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - run: npx --yes @redocly/cli@2.99.0 lint openapi/*.yaml
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 24 }
+      - name: Generate types from every description and compile them
+        run: |
+          mkdir types && npm install --no-save openapi-typescript@7.13.0 typescript@5
+          for file in openapi/*.yaml; do
+            npx openapi-typescript "$file" --output "types/$(basename "$file" .yaml).ts"
+          done
+          npx tsc --noEmit --strict types/*.ts

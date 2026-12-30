@@ -1,0 +1,377 @@
+openapi: 3.1.0
+info:
+  title: AuthZero Vault API
+  version: 0.3.0
+  description: Services of a tenant keep and read secrets on the tenant's own host. Callers present an access token for the built-in resource `{issuer}/vault`, issued to a client acting for itself. Access is given to a client for one collection. The tenant comes from the host, never from the request.
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+  contact:
+    name: AuthZero
+    url: https://developers.authzero.dev
+    email: isroil@authzero.dev
+servers:
+  - url: https://{tenant}.{domain}
+    variables:
+      tenant:
+        default: your-tenant
+      domain:
+        default: authzero.dev
+security:
+  - oauth:
+      - authzero:secrets.read
+paths:
+  /.well-known/oauth-protected-resource/vault:
+    get:
+      operationId: getResourceMetadata
+      summary: RFC 9728 metadata for the built-in Vault resource
+      security: []
+      responses:
+        "200":
+          description: The protected resource metadata
+          content:
+            application/json:
+              schema:
+                type: object
+  /vault/v1/collections/{collection}/secrets:
+    parameters:
+      - $ref: "#/components/parameters/Collection"
+      - $ref: "#/components/parameters/Organization"
+      - $ref: "#/components/parameters/User"
+    get:
+      operationId: listSecrets
+      summary: List the secrets of one owner in a collection, without their values
+      parameters:
+        - name: after
+          in: query
+          description: The next_after of the previous page.
+          schema:
+            type: string
+            maxLength: 300
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+      responses:
+        "200":
+          description: The secrets, by name
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - secrets
+                properties:
+                  secrets:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Secret"
+                  next_after:
+                    type: string
+        default:
+          $ref: "#/components/responses/Error"
+  /vault/v1/collections/{collection}/secrets/{name}:
+    parameters:
+      - $ref: "#/components/parameters/Collection"
+      - $ref: "#/components/parameters/Name"
+      - $ref: "#/components/parameters/Organization"
+      - $ref: "#/components/parameters/User"
+    get:
+      operationId: getSecret
+      summary: Read what is known about a secret, without its value
+      responses:
+        "200":
+          description: The secret
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Secret"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: putSecret
+      summary: Store a secret, or add a version to it
+      description: For a client that may also read the collection, a value equal to the latest one adds no version, so the request can be repeated. If-Match with the ETag of the version you know refuses the change when somebody else was faster. If-None-Match with * only creates.
+      security:
+        - oauth:
+            - authzero:secrets.write
+      parameters:
+        - name: If-Match
+          in: header
+          schema:
+            type: string
+            maxLength: 100
+        - name: If-None-Match
+          in: header
+          schema:
+            type: string
+            enum:
+              - "*"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - value
+              properties:
+                value:
+                  type: string
+                  minLength: 1
+                  maxLength: 65536
+                  description: At most 64 KiB as UTF-8. Encode other data as Base64.
+                expires_at:
+                  type:
+                    - string
+                    - "null"
+                  format: date-time
+                  description: The value is not returned after this time. Without it the secret has no end.
+                relay:
+                  $ref: "#/components/schemas/RelayUse"
+      responses:
+        "200":
+          description: The secret existed. It has a new version, unless the value was the same.
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Secret"
+        "201":
+          description: The secret is new
+          headers:
+            ETag:
+              $ref: "#/components/headers/ETag"
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Secret"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: deleteSecret
+      summary: Delete a secret with all its versions
+      security:
+        - oauth:
+            - authzero:secrets.write
+      parameters:
+        - name: If-Match
+          in: header
+          schema:
+            type: string
+            maxLength: 100
+      responses:
+        "204":
+          description: It is deleted
+        default:
+          $ref: "#/components/responses/Error"
+  /vault/v1/collections/{collection}/secrets/{name}/value:
+    parameters:
+      - $ref: "#/components/parameters/Collection"
+      - $ref: "#/components/parameters/Name"
+      - $ref: "#/components/parameters/Organization"
+      - $ref: "#/components/parameters/User"
+    get:
+      operationId: readSecretValue
+      summary: Read the value of a secret
+      description: Every read is recorded with the client and the version. Keep the value in memory for at most five minutes.
+      parameters:
+        - name: version
+          in: query
+          description: Without it, the latest version.
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        "200":
+          description: The value
+          headers:
+            Cache-Control:
+              schema:
+                type: string
+                const: no-store
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - value
+                  - version
+                properties:
+                  value:
+                    type: string
+                  version:
+                    type: integer
+                    minimum: 1
+                  expires_at:
+                    type: string
+                    format: date-time
+        default:
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    oauth:
+      type: oauth2
+      flows:
+        clientCredentials:
+          tokenUrl: /oauth/token
+          scopes:
+            authzero:secrets.read: List secrets and read their values
+            authzero:secrets.write: Store and delete secrets
+  parameters:
+    Collection:
+      name: collection
+      in: path
+      required: true
+      schema:
+        type: string
+        pattern: ^[a-z][a-z0-9-]{0,62}$
+    Name:
+      name: name
+      in: path
+      required: true
+      description: Lowercase letters, digits, dots, hyphens and underscores. Names are not encrypted.
+      schema:
+        type: string
+        pattern: ^[a-z0-9][a-z0-9._-]{0,127}$
+    Organization:
+      name: organization
+      in: query
+      description: The organization that owns the secret. Without organization and user, the tenant owns it.
+      schema:
+        type: string
+        format: uuid
+    User:
+      name: user
+      in: query
+      description: The user who owns the secret. It cannot be combined with organization.
+      schema:
+        type: string
+        format: uuid
+  headers:
+    ETag:
+      description: Names the latest version.
+      schema:
+        type: string
+  schemas:
+    Secret:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - collection
+        - owner
+        - version
+        - created_at
+        - updated_at
+      properties:
+        name:
+          type: string
+        collection:
+          type: string
+        owner:
+          type: object
+          additionalProperties: false
+          required:
+            - type
+          properties:
+            type:
+              type: string
+              enum:
+                - tenant
+                - organization
+                - user
+            id:
+              type: string
+              format: uuid
+              description: Absent when the tenant is the owner.
+        version:
+          type: integer
+          minimum: 1
+          description: The latest version.
+        expires_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        updated_at:
+          type: string
+          format: date-time
+        relay:
+          $ref: "#/components/schemas/RelayUse"
+    RelayUse:
+      type: object
+      additionalProperties: false
+      required:
+        - server
+      description: Makes the secret for Relay only. Nobody can read it again, which cannot be undone. A new value has to name the server again.
+      properties:
+        server:
+          type: string
+          format: uri
+          maxLength: 300
+          description: The only server the value may be sent to, such as https://api.github.com. Without a path.
+        attach:
+          type: string
+          enum:
+            - bearer
+            - header
+            - basic
+          default: bearer
+          description: "bearer sends Authorization: Bearer, header sends a header of your choice, and basic sends the value as a password (RFC 7617)."
+        header:
+          type: string
+          maxLength: 64
+          description: The name of the header; only with header.
+        prefix:
+          type: string
+          maxLength: 32
+          description: A word before the value, such as Token. A space follows it. Only with header.
+        username:
+          type: string
+          maxLength: 256
+          description: Only with basic.
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          enum:
+            - invalid_request
+            - invalid_name
+            - unknown_owner
+            - invalid_token
+            - invalid_dpop_proof
+            - insufficient_scope
+            - not_found
+            - version_mismatch
+            - expired
+            - relay_only
+            - too_large
+            - limit_reached
+            - rate_limited
+            - server_error
+            - vault_unavailable
+        error_description:
+          type: string
+  responses:
+    Error:
+      description: The request was refused. The answer never repeats the value.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"

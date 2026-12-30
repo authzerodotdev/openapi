@@ -1,0 +1,60 @@
+openapi: 3.1.0
+info:
+  title: AuthZero sandboxes
+  version: 0.3.0
+  description: A program in a sandbox signs in with the token of its platform, at the token endpoint of the tenant, by token exchange (RFC 8693). With `mission_intent` or `task` in that request, the token for the proxy belongs to a task, and routes of Relay that need a task accept it. It then reaches other servers through a proxy (RFC 9110, section 9.3.6), whose address the console shows. Connections to hosts of Relay are opened by the proxy, with certificates of an authority that belongs to the client. The operation here returns the certificates of that authority. The tenant comes from the host, and the client from the token.
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+  contact:
+    name: AuthZero
+    url: https://developers.authzero.dev
+    email: isroil@authzero.dev
+servers:
+  - url: https://{tenant}.{domain}
+    variables:
+      tenant:
+        default: your-tenant
+      domain:
+        default: authzero.dev
+security:
+  - proxy: []
+paths:
+  /sandboxes/authorities:
+    get:
+      operationId: getSandboxAuthorities
+      summary: Get the certificates that a sandbox has to trust for the hosts of Relay
+      description: One or more certificates in PEM. They permit only the hosts of the client's routes. Read them when the sandbox starts, and again when a program runs for more than a month. The answer is empty when the client has no routes.
+      responses:
+        "200":
+          description: The certificates
+          content:
+            application/pem-certificate-chain:
+              schema:
+                type: string
+        "401":
+          $ref: "#/components/responses/Failure"
+        "503":
+          $ref: "#/components/responses/Failure"
+components:
+  securitySchemes:
+    proxy:
+      type: http
+      scheme: bearer
+      description: An access token for `{issuer}/sandbox-proxy`, from the exchange of a platform's token.
+  responses:
+    Failure:
+      description: The error
+      content:
+        application/json:
+          schema:
+            type: object
+            additionalProperties: false
+            required:
+              - error
+            properties:
+              error:
+                type: string
+                enum:
+                  - invalid_token
+                  - temporarily_unavailable

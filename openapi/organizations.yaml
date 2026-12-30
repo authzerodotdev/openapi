@@ -1,0 +1,540 @@
+openapi: 3.1.0
+info:
+  title: AuthZero organization API
+  version: 0.3.0
+  description: "Lets the builder's own product offer an admin page for its business customers. It is served on each tenant's host. Callers present an access token from that tenant for the built-in resource `{issuer}/organizations` with the scope `authzero:organizations`, issued to a signed-in user. Every request runs in organization scope for the organization in the path. A token naming another organization, or a caller who is not a member, gets 404. A member whose roles lack the route's permission gets 403. The permissions are defined by AuthZero in every tenant and can be put into any role: `authzero:members.read`, `authzero:members.manage`, `authzero:invitations.manage`, `authzero:relationships.manage`, `authzero:audit_log.read`. Two more open the setup portal at `{issuer}/setup` for a member of the organization, and no route here needs them: `authzero:sso.manage` for domains, single sign-on and user sync, and `authzero:audit_log.manage` for the audit log and where it is sent."
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+  contact:
+    name: AuthZero
+    url: https://developers.authzero.dev
+    email: isroil@authzero.dev
+servers:
+  - url: https://{tenant}.{installationDomain}/organizations/v1
+    variables:
+      tenant:
+        default: your-tenant
+      installationDomain:
+        default: authzero.dev
+security:
+  - userToken: []
+paths:
+  /{organization}/members:
+    parameters:
+      - $ref: "#/components/parameters/Organization"
+    get:
+      operationId: listMembers
+      summary: List the organization's members and their roles there; needs authzero:members.read
+      parameters:
+        - name: after
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: A page of members
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - members
+                properties:
+                  members:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Member"
+                  next_after:
+                    type: string
+                    format: uuid
+        default:
+          $ref: "#/components/responses/Problem"
+  /{organization}/members/{user}:
+    parameters:
+      - $ref: "#/components/parameters/Organization"
+      - $ref: "#/components/parameters/User"
+    get:
+      operationId: getMember
+      summary: One member; needs authzero:members.read
+      responses:
+        "200":
+          description: The member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeMember
+      summary: End the membership, and the member's roles and grants in this organization; needs authzero:members.manage
+      responses:
+        "204":
+          description: Removed
+        default:
+          $ref: "#/components/responses/Problem"
+  /{organization}/members/{user}/roles:
+    parameters:
+      - $ref: "#/components/parameters/Organization"
+      - $ref: "#/components/parameters/User"
+    put:
+      operationId: setMemberRoles
+      summary: Replace the member's roles in this organization; needs authzero:members.manage
+      description: A role the member does not already hold may be given only if the caller holds every permission it contains in this organization (403 role_exceeds_permissions).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - roles
+              properties:
+                roles:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: The member's roles
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - roles
+                properties:
+                  roles:
+                    type: array
+                    items:
+                      type: string
+        default:
+          $ref: "#/components/responses/Problem"
+  /{organization}/roles:
+    parameters:
+      - $ref: "#/components/parameters/Organization"
+    get:
+      operationId: listRoles
+      summary: The tenant's roles, to choose from; needs authzero:members.read
+      responses:
+        "200":
+          description: The roles
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - roles
+                properties:
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - name
+                        - permissions
+                      properties:
+                        name:
+                          type: string
+                        description:
+                          type: string
+                        permissions:
+                          type: array
+                          items:
+                            type: string
+        default:
+          $ref: "#/components/responses/Problem"
+  /{organization}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/Organization"
+    get:
+      operationId: listInvitations
+      summary: The organization's pending invitations; needs authzero:invitations.manage
+      responses:
+        "200":
+          description: The pending invitations
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - invitations
+                properties:
+                  invitations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Invitation"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: invite
+      summary: Invite a person by email; needs authzero:invitations.manage
+      description: Every role given must contain only permissions the caller holds in this organization (403 role_exceeds_permissions). The invitee accepts on a page of the tenant with the invited address, verified. An invitation lasts 7 days, is used once and can be revoked; an organization has at most 100 pending (409 too_many_invitations). The tenant can reach a limit for all of its organizations (429 limit_reached).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - email
+              properties:
+                email:
+                  type: string
+                  format: email
+                roles:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: string
+      responses:
+        "201":
+          description: The invitation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invitation"
+        default:
+          $ref: "#/components/responses/Problem"
+  /{organization}/invitations/{invitation}:
+    parameters:
+      - $ref: "#/components/parameters/Organization"
+      - name: invitation
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: revokeInvitation
+      summary: Revoke a pending invitation; needs authzero:invitations.manage
+      responses:
+        "204":
+          description: Revoked
+        default:
+          $ref: "#/components/responses/Problem"
+  /{organization}/relationships:
+    parameters:
+      - $ref: "#/components/parameters/Organization"
+    get:
+      operationId: listRelationships
+      summary: The organization's relationships; needs authzero:relationships.manage
+      parameters:
+        - name: resource_type
+          in: query
+          schema:
+            type: string
+        - name: resource_id
+          in: query
+          schema:
+            type: string
+        - name: relation
+          in: query
+          schema:
+            type: string
+        - name: subject_type
+          in: query
+          schema:
+            type: string
+        - name: subject_id
+          in: query
+          schema:
+            type: string
+        - name: after
+          in: query
+          schema:
+            type: string
+          description: The next_after of the previous page.
+      responses:
+        "200":
+          description: Up to 100 relationships, ordered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RelationshipPage"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: writeRelationships
+      summary: Change relationships
+      description: With authzero:relationships.manage any change is allowed. Without it, every relationship written or deleted must name a relation that grants actions on its resource, and the caller must be allowed each of those actions on that resource themselves (403 relationship_exceeds_permissions).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RelationshipWrite"
+      responses:
+        "200":
+          description: The model revision after the write
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - model_revision
+                properties:
+                  model_revision:
+                    type: integer
+        default:
+          $ref: "#/components/responses/Problem"
+  /{organization}/audit-log:
+    parameters:
+      - $ref: "#/components/parameters/Organization"
+    get:
+      operationId: listAuditLog
+      summary: The organization's security events, newest first; needs authzero:audit_log.read
+      description: Who signed in, who came and went, and what changed in the settings of the organization, for the last 30 days. A person at your side appears under the name of your product, never with their own.
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 512
+          description: Text to find in any field, ignoring case.
+        - name: type
+          in: query
+          schema:
+            type: string
+          description: A type, or a family such as "sign_in.*".
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: after
+          in: query
+          schema:
+            type: string
+          description: The next_after of the previous page.
+      responses:
+        "200":
+          description: A page of events
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - events
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditEvent"
+                  next_after:
+                    type: string
+        default:
+          $ref: "#/components/responses/Problem"
+components:
+  securitySchemes:
+    userToken:
+      type: http
+      scheme: bearer
+      description: An access token of the tenant for `{issuer}/organizations` with the scope `authzero:organizations`, issued to a user. DPoP-bound tokens use the DPoP scheme.
+  parameters:
+    Organization:
+      name: organization
+      in: path
+      required: true
+      description: The organization's identifier.
+      schema:
+        type: string
+        format: uuid
+    User:
+      name: user
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Problem:
+      description: An RFC 9457 problem with a code such as invalid_token, insufficient_scope, forbidden, organization_not_found, member_not_found, unknown_role, role_exceeds_permissions, invalid_invitation, invitation_not_found, too_many_invitations, invalid_relationship or relationship_exceeds_permissions.
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required:
+              - status
+              - code
+            properties:
+              type:
+                type: string
+              title:
+                type: string
+              status:
+                type: integer
+              code:
+                type: string
+              detail:
+                type: string
+  schemas:
+    AuditEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - time
+        - type
+        - body
+      properties:
+        id:
+          type: string
+          format: uuid
+        time:
+          type: string
+          format: date-time
+        type:
+          type: string
+          example: sign_in.succeeded
+        actor:
+          type: string
+          description: "Who did it: the email address of a person, or the name of your product."
+        target:
+          type: string
+          description: "Whom or what it is about: an email address, a domain, or the name of a connection or a group."
+        address:
+          type: string
+          description: The IP address it came from.
+        outcome:
+          type: string
+          example: success
+        body:
+          type: object
+          description: Details that depend on the type.
+    Relationship:
+      type: object
+      additionalProperties: false
+      required:
+        - resource
+        - relation
+        - subject
+      properties:
+        resource:
+          type: object
+          additionalProperties: false
+          required:
+            - type
+            - id
+          properties:
+            type:
+              type: string
+              description: A resource type of the tenant
+            id:
+              type: string
+              minLength: 1
+              maxLength: 255
+        relation:
+          type: string
+          description: A stored relation of the resource type
+        subject:
+          type: object
+          additionalProperties: false
+          required:
+            - type
+            - id
+          properties:
+            type:
+              type: string
+              description: "`user`, or a resource type"
+            id:
+              type: string
+              minLength: 1
+              maxLength: 255
+              description: A user may be named by its ID or external ID; the user ID is stored.
+            relation:
+              type: string
+              description: For a set of subjects, such as the members of a group
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+    RelationshipWrite:
+      type: object
+      additionalProperties: false
+      description: At most 100 changes in all, applied atomically; deletes first.
+      properties:
+        writes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Relationship"
+        deletes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Relationship"
+    RelationshipPage:
+      type: object
+      additionalProperties: false
+      required:
+        - relationships
+      properties:
+        relationships:
+          type: array
+          items:
+            $ref: "#/components/schemas/Relationship"
+        next_after:
+          type: string
+          description: Pass as "after" for the next page. Absent on the last page.
+    Invitation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - email
+        - roles
+        - created_at
+        - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+    Member:
+      type: object
+      additionalProperties: false
+      required:
+        - user_id
+        - roles
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+          description: Roles in this organization only.

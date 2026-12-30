@@ -1,0 +1,312 @@
+openapi: 3.1.0
+info:
+  title: AuthZero Sign-in API
+  version: 0.3.0
+  description: A tenant's own sign-in page calls this API to sign people in. It is served on each tenant's host and answers only the origin of the page that the tenant has set. The browser of the person calls it directly, without cookies. Every sign-in begins at the tenant's host, which sends the browser to the page with a `flow` in the query. The flow belongs to that browser. At the end the page sends the browser to the `location` it got, where the session begins. A location works once, for a minute, and only in the browser the flow belongs to.
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+  contact:
+    name: AuthZero
+    url: https://developers.authzero.dev
+    email: isroil@authzero.dev
+servers:
+  - url: https://{tenant}.{installationDomain}/signin/v1
+    variables:
+      tenant:
+        default: your-tenant
+      installationDomain:
+        default: authzero.dev
+security: []
+paths:
+  /options:
+    get:
+      operationId: getSignInOptions
+      summary: What the page can offer
+      responses:
+        "200":
+          description: The name of the tenant and its providers
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - name
+                  - languages
+                  - providers
+                properties:
+                  name:
+                    type: string
+                    description: The name in the published theme, or the name of the tenant.
+                  languages:
+                    type: array
+                    items:
+                      type: string
+                    description: The languages of the theme. The first is the default.
+                  providers:
+                    type: array
+                    items:
+                      type: object
+                      additionalProperties: false
+                      required:
+                        - name
+                        - label
+                        - location
+                      properties:
+                        name:
+                          type: string
+                          description: For example google.
+                        label:
+                          type: string
+                          description: For example Google.
+                        location:
+                          type: string
+                          format: uri
+                          description: Send the browser there to sign in with this provider.
+        default:
+          $ref: "#/components/responses/Problem"
+  /check:
+    get:
+      operationId: getSignInCheck
+      summary: Get work that shows a person's browser is at the form
+      description: "The script `/assets/check.js` of the tenant's host does this for you: load it in your page, call `AuthZeroCheck.start(form)` and send the result as `check` with startEmailSignIn. In the mode off the answer has no challenge and there is nothing to send."
+      responses:
+        "200":
+          description: The work
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - required
+                properties:
+                  required:
+                    type: boolean
+                    description: Whether startEmailSignIn refuses a request without the check.
+                  challenge:
+                    type: string
+                    description: It works once and for 30 minutes.
+                  bits:
+                    type: integer
+                    description: How many zero bits the SHA-256 of each answer begins with.
+                  count:
+                    type: integer
+                    description: How many answers.
+        default:
+          $ref: "#/components/responses/Problem"
+  /email:
+    post:
+      operationId: startEmailSignIn
+      summary: Send a code to an address
+      description: The answer is the same whether or not somebody has this address. If the company of the address uses single sign-on, the answer leads there instead.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - flow
+                - email
+              properties:
+                flow:
+                  $ref: "#/components/schemas/Flow"
+                email:
+                  type: string
+                  maxLength: 254
+                method:
+                  type: string
+                  enum:
+                    - any
+                    - code
+                  default: any
+                  description: code sends a code even if the company offers single sign-on. It changes nothing where the company requires it.
+                language:
+                  type: string
+                  maxLength: 35
+                  description: The language of the email. The browser's setting counts without it.
+                check:
+                  type: string
+                  maxLength: 16384
+                  description: What AuthZeroCheck of /assets/check.js returned. A tenant that blocks bots refuses a request without it (BOT_CHECK_FAILED).
+      responses:
+        "200":
+          description: What comes next
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Next"
+        default:
+          $ref: "#/components/responses/Problem"
+  /code:
+    post:
+      operationId: checkSignInCode
+      summary: Check the code
+      description: A code works for 10 minutes and allows 5 attempts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - flow
+                - challenge
+                - code
+              properties:
+                flow:
+                  $ref: "#/components/schemas/Flow"
+                challenge:
+                  type: string
+                  maxLength: 64
+                  description: From the answer of startEmailSignIn.
+                code:
+                  type: string
+                  maxLength: 16
+      responses:
+        "200":
+          description: The code is right
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Next"
+        default:
+          $ref: "#/components/responses/Problem"
+  /passkey/options:
+    post:
+      operationId: startPasskeySignIn
+      summary: Begin a sign-in with a passkey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - flow
+              properties:
+                flow:
+                  $ref: "#/components/schemas/Flow"
+      responses:
+        "200":
+          description: The request for the browser
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - ceremony
+                  - public_key
+                properties:
+                  ceremony:
+                    type: string
+                    description: Send it back with the credential. It works for 5 minutes.
+                  public_key:
+                    type: object
+                    additionalProperties: true
+                    description: The argument of PublicKeyCredential.parseRequestOptionsFromJSON.
+        default:
+          $ref: "#/components/responses/Problem"
+  /passkey:
+    post:
+      operationId: checkPasskey
+      summary: Check the passkey
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - flow
+                - ceremony
+                - credential
+              properties:
+                flow:
+                  $ref: "#/components/schemas/Flow"
+                ceremony:
+                  type: string
+                  maxLength: 64
+                  description: From the answer of startPasskeySignIn.
+                credential:
+                  type: object
+                  additionalProperties: true
+                  description: The credential of the browser, from its method toJSON.
+      responses:
+        "200":
+          description: The passkey is right
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Next"
+        default:
+          $ref: "#/components/responses/Problem"
+components:
+  responses:
+    Problem:
+      description: The request failed
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required:
+              - type
+              - title
+              - status
+              - code
+            properties:
+              type:
+                type: string
+              title:
+                type: string
+              status:
+                type: integer
+              code:
+                type: string
+                enum:
+                  - INVALID_REQUEST
+                  - INVALID_CODE
+                  - PASSKEY_REJECTED
+                  - SSO_REQUIRED
+                  - BOT_CHECK_FAILED
+                  - ORIGIN_NOT_ALLOWED
+                  - RATE_LIMITED
+                  - NOT_FOUND
+                  - UNAVAILABLE
+              detail:
+                type: string
+  schemas:
+    Flow:
+      type: string
+      pattern: ^[A-Za-z0-9_-]{43}$
+      description: The flow from the query of the page.
+    Next:
+      type: object
+      additionalProperties: false
+      required:
+        - next
+      properties:
+        next:
+          type: string
+          enum:
+            - code
+            - choose
+            - redirect
+          description: "code: ask for the code from the email. choose: the person can sign in through the company or ask for a code. redirect: send the browser to location."
+        challenge:
+          type: string
+          description: With code. Send it back with the code.
+        name:
+          type: string
+          description: With choose. The name of the company's connection.
+        location:
+          type: string
+          format: uri
+          description: With choose and redirect.

@@ -1,0 +1,188 @@
+openapi: 3.1.0
+info:
+  title: Your own step in sign-in
+  version: 0.3.0
+  description: The contract for a service that you run and AuthZero calls. AuthZero asks it after a person has proved who they are and before the session starts. The service can let the sign-in continue, refuse it, or send the person to your page first. It can never skip a check of AuthZero or change who the person is. New fields can be added to the question at any time. Ignore the ones you do not know. AuthZero ignores fields of an answer that it does not know.
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+  contact:
+    name: AuthZero
+    url: https://developers.authzero.dev
+    email: isroil@authzero.dev
+servers:
+  - url: https://{service}
+    description: The address that you registered
+    variables:
+      service:
+        default: sign-in.example.com
+security:
+  - {}
+  - stepToken: []
+paths:
+  /:
+    post:
+      operationId: askSignInStep
+      summary: May this sign-in continue?
+      description: Answer within 3 seconds with the status 200. Every other status, a redirect, or an answer outside this contract counts as a failure. The question carries an HTTP message signature (RFC 9421) with a key that your tenant publishes.
+      parameters:
+        - name: Content-Digest
+          in: header
+          schema:
+            type: string
+          description: The SHA-256 digest of the body (RFC 9530).
+        - name: Signature-Input
+          in: header
+          schema:
+            type: string
+          description: What is signed (RFC 9421).
+        - name: Signature
+          in: header
+          schema:
+            type: string
+          description: The signature (RFC 9421).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/Question"
+            example:
+              id: 0199f410-3e2a-7a91-8c4d-b7f06e5d9a13
+              type: sign_in
+              mode: enforce
+              tenant: https://your-tenant.authzero.dev
+              person:
+                id: 0199f3a2-91b4-7c05-8d1e-6a2f4b7c9e10
+                external_id: customer-4821
+              method: passkey
+              time: 2026-12-29T10:15:00Z
+      responses:
+        "200":
+          description: The answer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Answer"
+              example:
+                decision: refuse
+                reason: contract_ended
+                message: Your contract has ended. Write to support to renew it.
+        "401":
+          description: The signature or the token is wrong
+components:
+  securitySchemes:
+    stepToken:
+      type: http
+      scheme: bearer
+      description: The token that you entered in AuthZero, if any.
+  schemas:
+    Question:
+      type: object
+      required:
+        - id
+        - type
+        - mode
+        - tenant
+        - person
+        - method
+        - time
+      properties:
+        id:
+          type: string
+          format: uuid
+          description: The number of this sign-in. Your page receives the same one as sign_in.
+        type:
+          type: string
+          enum:
+            - sign_in
+            - test
+          description: test is a trial from the console or the management API, and nobody is waiting.
+        mode:
+          type: string
+          enum:
+            - observe
+            - enforce
+          description: With observe, your answer is only recorded.
+        tenant:
+          type: string
+          format: uri
+          description: The issuer of your tenant.
+        person:
+          type: object
+          required:
+            - id
+          properties:
+            id:
+              type: string
+              format: uuid
+            external_id:
+              type: string
+              description: Your own ID of the person. Absent when there is none.
+        method:
+          type: string
+          description: "How the person proved who they are: email_code, email_link, passkey, sso, provider or recipe. More can be added."
+        time:
+          type: string
+          format: date-time
+    Answer:
+      type: object
+      required:
+        - decision
+      properties:
+        decision:
+          type: string
+          enum:
+            - continue
+            - refuse
+            - page
+          description: page sends the person to the page that you registered. Without a registered page it is a failure.
+        reason:
+          $ref: "#/components/schemas/Reason"
+        message:
+          $ref: "#/components/schemas/Message"
+    Reason:
+      type: string
+      pattern: ^[a-z][a-z0-9_]{0,63}$
+      description: With refuse. For your log and the console, never shown to the person.
+    Message:
+      type: string
+      maxLength: 200
+      description: With refuse. One line of plain text for the person. Without it they see a neutral sentence.
+    Result:
+      type: object
+      description: The claims of the signed JWT with which your page sends the person back, to /signin/step/return?result=… at the issuer of your tenant. Its typ is authzero-sign-in-step+jwt, and its kid names one of the public keys that you registered.
+      required:
+        - aud
+        - sub
+        - sign_in
+        - decision
+        - iat
+        - exp
+      properties:
+        aud:
+          type: string
+          format: uri
+          description: The issuer of your tenant.
+        sub:
+          type: string
+          format: uuid
+          description: The id of the person from the question.
+        sign_in:
+          type: string
+          format: uuid
+          description: The id of the question.
+        decision:
+          type: string
+          enum:
+            - continue
+            - refuse
+        reason:
+          $ref: "#/components/schemas/Reason"
+        message:
+          $ref: "#/components/schemas/Message"
+        iat:
+          type: integer
+        exp:
+          type: integer
+          description: At most 5 minutes after iat.

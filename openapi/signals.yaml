@@ -1,0 +1,88 @@
+openapi: 3.1.0
+info:
+  title: AuthZero security signals
+  version: 0.3.0
+  description: A company's identity provider sends its security events here. It follows the OpenID Shared Signals Framework 1.0 with delivery by push (RFC 8935) of Security Event Tokens (RFC 8417), and is served on each tenant's host. The bearer token belongs to one connection, and each event must also carry the signature of that connection's provider.
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+  contact:
+    name: AuthZero
+    url: https://developers.authzero.dev
+    email: isroil@authzero.dev
+servers:
+  - url: https://{tenant}.{installationDomain}
+    variables:
+      tenant:
+        default: your-tenant
+      installationDomain:
+        default: authzero.dev
+security:
+  - signalToken: []
+paths:
+  /signals/{connection}:
+    parameters:
+      - name: connection
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: receiveSecuritySignal
+      summary: Send a security event
+      description: Send one event per request. An event that names nobody we know is accepted and changes nothing. The same event can be sent again without harm. After a 503 the provider should send it again.
+      requestBody:
+        required: true
+        content:
+          application/secevent+jwt:
+            schema:
+              type: string
+              maxLength: 65536
+              description: A signed Security Event Token. Its typ is secevent+jwt.
+      responses:
+        "202":
+          description: The event was accepted and acted on
+        "400":
+          $ref: "#/components/responses/Refused"
+        "401":
+          $ref: "#/components/responses/Refused"
+        "413":
+          $ref: "#/components/responses/Refused"
+        "415":
+          $ref: "#/components/responses/Refused"
+        "503":
+          $ref: "#/components/responses/Refused"
+components:
+  securitySchemes:
+    signalToken:
+      type: http
+      scheme: bearer
+      description: The token of the connection's security signals, shown once when they were turned on.
+  responses:
+    Refused:
+      description: The event was not used
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Refusal"
+  schemas:
+    Refusal:
+      type: object
+      additionalProperties: false
+      required:
+        - err
+        - description
+      properties:
+        err:
+          type: string
+          enum:
+            - invalid_request
+            - invalid_key
+            - invalid_issuer
+            - invalid_audience
+            - invalid_state
+            - authentication_failed
+            - unavailable
+        description:
+          type: string

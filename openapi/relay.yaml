@@ -1,0 +1,242 @@
+openapi: 3.1.0
+info:
+  title: AuthZero Relay
+  version: 0.3.0
+  description: Relay sends a request to another service and adds the credential on the way, so that the caller never holds it. Callers present an access token for the built-in resource `{issuer}/relay`. Its scopes are the permissions of the routes, such as `github:read`. The token belongs to a client that acts for itself, or to a person who allowed the client. Only the token says whose credential is used, never the request. The tenant comes from the host, and the server from the route. Neither is ever taken from the request.
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+  contact:
+    name: AuthZero
+    url: https://developers.authzero.dev
+    email: isroil@authzero.dev
+servers:
+  - url: https://{tenant}.{domain}
+    variables:
+      tenant:
+        default: your-tenant
+      domain:
+        default: authzero.dev
+security:
+  - oauth: []
+paths:
+  /.well-known/oauth-protected-resource/relay:
+    get:
+      operationId: getResourceMetadata
+      summary: RFC 9728 metadata for the built-in resource of Relay
+      security: []
+      responses:
+        "200":
+          description: The protected resource metadata
+          content:
+            application/json:
+              schema:
+                type: object
+  /relay/{route}/{path}:
+    parameters:
+      - name: route
+        in: path
+        required: true
+        description: The key of the route.
+        schema:
+          type: string
+          pattern: ^[a-z][a-z0-9-]{0,39}$
+      - name: path
+        in: path
+        required: true
+        description: The path at the service, with as many parts as it has. It is passed on as it came. Parts that are empty or only dots are refused with invalid_path, also when encoded. The query is passed on too.
+        schema:
+          type: string
+      - name: Cache-Control
+        in: header
+        description: With `no-transform` (RFC 9111), data protection never changes the request. If something would have to be masked, it is refused with sensitive_data.
+        schema:
+          type: string
+      - name: Prefer
+        in: header
+        description: With `wait=50`, a call that needs the yes of a person is held for up to 50 seconds and goes out as soon as the yes arrives (RFC 7240).
+        schema:
+          type: string
+    get:
+      operationId: callWithGet
+      summary: Send a request that reads
+      description: "The status, the headers and the body of the service are passed on as they arrive. Proxy-Status (RFC 9209) says who answered. With received-status it was the service, with error it was Relay. With `Connection: Upgrade` and `Upgrade: websocket` the request opens a WebSocket (RFC 6455, HTTP/1.1). It needs a permission with the method WEBSOCKET. Relay offers no extensions to the service, hides the credential in each frame that comes back, and ends the connection after 10 minutes or 100 MB in one direction."
+      responses:
+        "101":
+          description: The service agreed to a WebSocket.
+        "200":
+          $ref: "#/components/responses/Answer"
+        default:
+          $ref: "#/components/responses/Error"
+    head:
+      operationId: callWithHead
+      summary: Ask only for the headers
+      responses:
+        "200":
+          $ref: "#/components/responses/Answer"
+        default:
+          $ref: "#/components/responses/Error"
+    post:
+      operationId: callWithPost
+      summary: Send a request with a body
+      description: The body has at most 8 MB and is passed on unchanged, unless data protection of the route masks something in it. Then Proxy-Status says so in details. Relay never repeats a request that the service may have received.
+      requestBody:
+        $ref: "#/components/requestBodies/Any"
+      responses:
+        "200":
+          $ref: "#/components/responses/Answer"
+        default:
+          $ref: "#/components/responses/Error"
+    put:
+      operationId: callWithPut
+      summary: Send a request that replaces
+      requestBody:
+        $ref: "#/components/requestBodies/Any"
+      responses:
+        "200":
+          $ref: "#/components/responses/Answer"
+        default:
+          $ref: "#/components/responses/Error"
+    patch:
+      operationId: callWithPatch
+      summary: Send a request that changes
+      requestBody:
+        $ref: "#/components/requestBodies/Any"
+      responses:
+        "200":
+          $ref: "#/components/responses/Answer"
+        default:
+          $ref: "#/components/responses/Error"
+    delete:
+      operationId: callWithDelete
+      summary: Send a request that deletes
+      responses:
+        "200":
+          $ref: "#/components/responses/Answer"
+        default:
+          $ref: "#/components/responses/Error"
+components:
+  securitySchemes:
+    oauth:
+      type: oauth2
+      description: A DPoP-bound or Bearer access token whose audience is `{issuer}/relay`.
+      flows:
+        clientCredentials:
+          tokenUrl: /oauth/token
+          scopes: {}
+        authorizationCode:
+          authorizationUrl: /oauth/authorize
+          tokenUrl: /oauth/token
+          scopes: {}
+  requestBodies:
+    Any:
+      required: false
+      content:
+        "*/*":
+          schema: {}
+  headers:
+    ProxyStatus:
+      description: Who answered (RFC 9209), for example `AuthZero; received-status=200`. When data protection masked something in the request, details names it, for example `AuthZero; received-status=200; details="masked payment_card"`.
+      schema:
+        type: string
+  schemas:
+    Error:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          type: string
+          enum:
+            - invalid_path
+            - invalid_token
+            - invalid_dpop_proof
+            - insufficient_scope
+            - not_found
+            - method_not_allowed
+            - route_paused
+            - credential_unavailable
+            - too_large
+            - rate_limited
+            - server_error
+            - service_unreachable
+            - service_timeout
+            - invalid_answer
+            - vault_unavailable
+            - task_ended
+            - task_required
+            - refused_by_rule
+            - refused_by_judge
+            - judge_unavailable
+            - unreadable_request
+            - approval_required
+            - no_approver
+            - declined
+            - too_many_requests
+            - sensitive_data
+            - unchecked_data
+            - data_check_unavailable
+            - person_required
+            - organization_required
+            - not_connected
+            - needs_reconnection
+            - sign_in_required
+            - access_ended
+            - limit_reached
+            - signature_unavailable
+        error_description:
+          type: string
+        detected:
+          type: array
+          description: Only with sensitive_data. What data protection found, by the names of its detectors. The data itself is never repeated.
+          items:
+            type: string
+            enum:
+              - private_key
+              - jwt
+              - api_key
+              - iban
+              - payment_card
+              - email
+              - phone
+              - person_name
+              - postal_address
+        connect_uri:
+          type: string
+          format: uri
+          description: Only with not_connected and needs_reconnection. The page on which the person connects their account.
+        access_request:
+          type: object
+          description: Only with approval_required. Send the same request again after the yes.
+          required:
+            - id
+            - expires_at
+            - status_endpoint
+          properties:
+            id:
+              type: string
+              format: uuid
+            expires_at:
+              type: string
+              format: date-time
+            status_endpoint:
+              type: string
+              format: uri
+  responses:
+    Answer:
+      description: The answer of the service. It can have any status.
+      headers:
+        Proxy-Status:
+          $ref: "#/components/headers/ProxyStatus"
+      content:
+        "*/*":
+          schema: {}
+    Error:
+      description: Relay did not pass on an answer
+      headers:
+        Proxy-Status:
+          $ref: "#/components/headers/ProxyStatus"
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
