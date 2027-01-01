@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: AuthZero Sign-in API
-  version: 0.3.0
-  description: A tenant's own sign-in page calls this API to sign people in. It is served on each tenant's host and answers only the origin of the page that the tenant has set. The browser of the person calls it directly, without cookies. Every sign-in begins at the tenant's host, which sends the browser to the page with a `flow` in the query. The flow belongs to that browser. At the end the page sends the browser to the `location` it got, where the session begins. A location works once, for a minute, and only in the browser the flow belongs to.
+  version: 0.4.0
+  description: An application's own sign-in page calls this API to sign people in. It is served on each application's host and answers only the origin of the page that the application has set. The browser of the person calls it directly, without cookies. Every sign-in begins at the application's host, which sends the browser to the page with a `flow` in the query. The flow belongs to that browser. At the end the page sends the browser to the `location` it got, where the session begins. A location works once, for a minute, and only in the browser the flow belongs to. The page can also add a passkey after a sign-in and accept invitations, if the application chose so for its page.
   license:
     name: Apache 2.0
     identifier: Apache-2.0
@@ -11,10 +11,10 @@ info:
     url: https://developers.authzero.dev
     email: isroil@authzero.dev
 servers:
-  - url: https://{tenant}.{installationDomain}/signin/v1
+  - url: https://{application}.{installationDomain}/signin/v1
     variables:
-      tenant:
-        default: your-tenant
+      application:
+        default: your-application
       installationDomain:
         default: authzero.dev
 security: []
@@ -25,7 +25,7 @@ paths:
       summary: What the page can offer
       responses:
         "200":
-          description: The name of the tenant and its providers
+          description: The name of the application and its providers
           content:
             application/json:
               schema:
@@ -38,7 +38,7 @@ paths:
                 properties:
                   name:
                     type: string
-                    description: The name in the published theme, or the name of the tenant.
+                    description: The name in the published theme, or the name of the application.
                   languages:
                     type: array
                     items:
@@ -66,11 +66,32 @@ paths:
                           description: Send the browser there to sign in with this provider.
         default:
           $ref: "#/components/responses/Problem"
+  /appearance:
+    get:
+      operationId: getSignInAppearance
+      summary: How the page of this application looks and what it says
+      description: The published theme in one language, for a page that should look like the application's other pages. The component of `/assets/sign-in.js` uses it.
+      parameters:
+        - name: ui_locales
+          in: query
+          description: The languages to try first, separated by spaces, as in the query of the page. After them the browser's setting counts, then the first language of the theme.
+          schema:
+            type: string
+            maxLength: 200
+      responses:
+        "200":
+          description: The appearance
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Appearance"
+        default:
+          $ref: "#/components/responses/Problem"
   /check:
     get:
       operationId: getSignInCheck
       summary: Get work that shows a person's browser is at the form
-      description: "The script `/assets/check.js` of the tenant's host does this for you: load it in your page, call `AuthZeroCheck.start(form)` and send the result as `check` with startEmailSignIn. In the mode off the answer has no challenge and there is nothing to send."
+      description: "The script `/assets/check.js` of the application's host does this for you: load it in your page, call `AuthZeroCheck.start(form)` and send the result as `check` with startEmailSignIn. In the mode off the answer has no challenge and there is nothing to send."
       responses:
         "200":
           description: The work
@@ -131,7 +152,7 @@ paths:
                 check:
                   type: string
                   maxLength: 16384
-                  description: What AuthZeroCheck of /assets/check.js returned. A tenant that blocks bots refuses a request without it (BOT_CHECK_FAILED).
+                  description: What AuthZeroCheck of /assets/check.js returned. An application that blocks bots refuses a request without it (BOT_CHECK_FAILED).
       responses:
         "200":
           description: What comes next
@@ -248,6 +269,201 @@ paths:
                 $ref: "#/components/schemas/Next"
         default:
           $ref: "#/components/responses/Problem"
+  /passkey/registration/options:
+    post:
+      operationId: startPasskeyRegistration
+      summary: Begin to add a passkey
+      description: For a page that got a `registration` in its query. The person has just signed in and has no passkey yet. It works again after a person cancelled.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - flow
+                - registration
+              properties:
+                flow:
+                  $ref: "#/components/schemas/Flow"
+                registration:
+                  $ref: "#/components/schemas/Registration"
+      responses:
+        "200":
+          description: The request for the browser
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - ceremony
+                  - public_key
+                  - skip
+                properties:
+                  ceremony:
+                    type: string
+                    description: Send it back with the credential. It works for 5 minutes.
+                  public_key:
+                    type: object
+                    additionalProperties: true
+                    description: The argument of PublicKeyCredential.parseCreationOptionsFromJSON.
+                  skip:
+                    type: string
+                    format: uri
+                    description: Send the browser there if the person does not want a passkey now.
+        default:
+          $ref: "#/components/responses/Problem"
+  /passkey/registration:
+    post:
+      operationId: registerPasskey
+      summary: Hand in the new passkey
+      description: The passkey is added when the browser follows the location. That works once, for a minute, and only in the browser that signed in.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - flow
+                - registration
+                - ceremony
+                - credential
+              properties:
+                flow:
+                  $ref: "#/components/schemas/Flow"
+                registration:
+                  $ref: "#/components/schemas/Registration"
+                ceremony:
+                  type: string
+                  maxLength: 64
+                  description: From the answer of startPasskeyRegistration.
+                credential:
+                  type: object
+                  additionalProperties: true
+                  description: The new credential of the browser, from its method toJSON.
+      responses:
+        "200":
+          description: The passkey is good
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Next"
+        default:
+          $ref: "#/components/responses/Problem"
+  /invitation:
+    post:
+      operationId: openInvitation
+      summary: Read an invitation
+      description: For a page that got an `invitation` in its query. It changes nothing.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - flow
+                - invitation
+              properties:
+                flow:
+                  $ref: "#/components/schemas/Flow"
+                invitation:
+                  $ref: "#/components/schemas/Invitation"
+      responses:
+        "200":
+          description: What the person is invited to
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - tenant
+                  - email
+                properties:
+                  tenant:
+                    type: string
+                    description: The name of the tenant that invites.
+                  email:
+                    type: string
+                    description: The address that is invited.
+        default:
+          $ref: "#/components/responses/Problem"
+  /invitation/code:
+    post:
+      operationId: sendInvitationCode
+      summary: Send a code to the invited address
+      description: An invitation sends at most 5 codes. The answer does not say when there are no more.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - flow
+                - invitation
+              properties:
+                flow:
+                  $ref: "#/components/schemas/Flow"
+                invitation:
+                  $ref: "#/components/schemas/Invitation"
+                language:
+                  type: string
+                  maxLength: 35
+                  description: The language of the email. The browser's setting counts without it.
+                check:
+                  type: string
+                  maxLength: 16384
+                  description: What AuthZeroCheck of /assets/check.js returned, as with startEmailSignIn.
+      responses:
+        "200":
+          description: Ask for the code
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Next"
+        default:
+          $ref: "#/components/responses/Problem"
+  /invitation/accept:
+    post:
+      operationId: acceptInvitation
+      summary: Accept the invitation with the code
+      description: The person joins the tenant, and following the location signs them in. A tenant that requires single sign-on gets the person there instead. A code works for 10 minutes and allows 5 attempts.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - flow
+                - invitation
+                - code
+              properties:
+                flow:
+                  $ref: "#/components/schemas/Flow"
+                invitation:
+                  $ref: "#/components/schemas/Invitation"
+                code:
+                  type: string
+                  maxLength: 16
+      responses:
+        "200":
+          description: The person joined
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Next"
+        default:
+          $ref: "#/components/responses/Problem"
 components:
   responses:
     Problem:
@@ -274,6 +490,8 @@ components:
                   - INVALID_REQUEST
                   - INVALID_CODE
                   - PASSKEY_REJECTED
+                  - REGISTRATION_EXPIRED
+                  - INVITATION_UNUSABLE
                   - SSO_REQUIRED
                   - BOT_CHECK_FAILED
                   - ORIGIN_NOT_ALLOWED
@@ -283,10 +501,123 @@ components:
               detail:
                 type: string
   schemas:
+    Appearance:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - language
+        - direction
+        - languages
+        - corners
+        - colors
+        - texts
+      properties:
+        name:
+          type: string
+          description: The name in the published theme, or the name of the application.
+        language:
+          type: string
+          description: The language of the texts. Send it with startEmailSignIn.
+        direction:
+          type: string
+          enum:
+            - ltr
+            - rtl
+        languages:
+          type: array
+          description: Every language the person can choose.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - tag
+              - name
+            properties:
+              tag:
+                type: string
+              name:
+                type: string
+                description: The name in the language itself.
+        logo:
+          type: string
+          format: uri
+        logo_dark:
+          type: string
+          format: uri
+          description: For a dark page. Without it, logo is for both.
+        corners:
+          type: string
+          enum:
+            - cut
+            - square
+            - round
+        colors:
+          type: object
+          additionalProperties: false
+          required:
+            - light
+            - dark
+          properties:
+            light:
+              $ref: "#/components/schemas/Colors"
+            dark:
+              $ref: "#/components/schemas/Colors"
+        texts:
+          type: object
+          description: The texts of the sign-in by their keys. A name in braces, such as {company} or {address}, stands for a value.
+          additionalProperties:
+            type: string
+    Colors:
+      type: object
+      additionalProperties: false
+      required:
+        - background
+        - card
+        - line
+        - line_strong
+        - ink
+        - soft
+        - button
+        - button_hover
+        - on_button
+        - accent
+      properties:
+        background:
+          $ref: "#/components/schemas/Color"
+        card:
+          $ref: "#/components/schemas/Color"
+        line:
+          $ref: "#/components/schemas/Color"
+        line_strong:
+          $ref: "#/components/schemas/Color"
+        ink:
+          $ref: "#/components/schemas/Color"
+        soft:
+          $ref: "#/components/schemas/Color"
+        button:
+          $ref: "#/components/schemas/Color"
+        button_hover:
+          $ref: "#/components/schemas/Color"
+        on_button:
+          $ref: "#/components/schemas/Color"
+        accent:
+          $ref: "#/components/schemas/Color"
+    Color:
+      type: string
+      pattern: ^#[0-9a-f]{6}$
     Flow:
       type: string
       pattern: ^[A-Za-z0-9_-]{43}$
       description: The flow from the query of the page.
+    Registration:
+      type: string
+      maxLength: 64
+      description: The registration from the query of the page. It works for 10 minutes and only together with its flow.
+    Invitation:
+      type: string
+      maxLength: 64
+      description: The invitation from the query of the page.
     Next:
       type: object
       additionalProperties: false

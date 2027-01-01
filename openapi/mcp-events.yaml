@@ -1,0 +1,118 @@
+openapi: 3.1.0
+info:
+  title: AuthZero event sources
+  version: 0.4.0
+  description: An application's own API, or a service that it uses, sends its webhooks here, and AuthZero turns them into events of an MCP server. The requests have the form of Standard Webhooks, or the one of the service that the event source was made for. They are signed with the secret of the event source and served on each application's host.
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+  contact:
+    name: AuthZero
+    url: https://developers.authzero.dev
+    email: isroil@authzero.dev
+servers:
+  - url: https://{application}.{installationDomain}
+    variables:
+      application:
+        default: your-application
+      installationDomain:
+        default: authzero.dev
+security: []
+paths:
+  /event-sources/{source}:
+    parameters:
+      - name: source
+        in: path
+        required: true
+        description: The id of the event source.
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: receiveEvent
+      summary: Send a message of your system
+      description: "One message per request, signed in the form of the event source. The headers below are those of Standard Webhooks. GitHub, Slack, Stripe, Paddle, Shopify and Linear send their own. A message that came before is accepted and ignored, so send it again after a 429 or a 503. An accepted message may still reach nobody: the page of the event source says why."
+      parameters:
+        - name: webhook-id
+          in: header
+          required: false
+          description: For Standard Webhooks, and needed there. The same for every attempt to send one message.
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 200
+        - name: webhook-timestamp
+          in: header
+          required: false
+          description: For Standard Webhooks, and needed there. Seconds since 1970, at most 5 minutes away from now.
+          schema:
+            type: string
+            pattern: ^[0-9]+$
+        - name: webhook-signature
+          in: header
+          required: false
+          description: For Standard Webhooks, and needed there. v1, and the HMAC-SHA256 of the id, the time and the body with the secret, in Base64. Several are separated by spaces.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+              description: At most 256 KiB.
+      responses:
+        "200":
+          description: The answer to the challenge of a service that checks the address first, such as Slack
+          content:
+            text/plain:
+              schema:
+                type: string
+                maxLength: 200
+        "204":
+          description: The message was accepted
+        "400":
+          $ref: "#/components/responses/Problem"
+        "401":
+          $ref: "#/components/responses/Problem"
+        "404":
+          $ref: "#/components/responses/Problem"
+        "413":
+          $ref: "#/components/responses/Problem"
+        "429":
+          $ref: "#/components/responses/Problem"
+        "503":
+          $ref: "#/components/responses/Problem"
+components:
+  responses:
+    Problem:
+      description: The message was not accepted
+      content:
+        application/problem+json:
+          schema:
+            $ref: "#/components/schemas/Problem"
+  schemas:
+    Problem:
+      type: object
+      required:
+        - type
+        - title
+        - status
+        - code
+      properties:
+        type:
+          type: string
+        title:
+          type: string
+        status:
+          type: integer
+        code:
+          type: string
+          enum:
+            - INVALID_MESSAGE
+            - INVALID_SIGNATURE
+            - NOT_FOUND
+            - TOO_LARGE
+            - TOO_MANY_REQUESTS
+            - UNAVAILABLE

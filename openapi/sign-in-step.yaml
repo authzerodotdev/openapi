@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Your own step in sign-in
-  version: 0.3.0
+  version: 0.4.0
   description: The contract for a service that you run and AuthZero calls. AuthZero asks it after a person has proved who they are and before the session starts. The service can let the sign-in continue, refuse it, or send the person to your page first. It can never skip a check of AuthZero or change who the person is. New fields can be added to the question at any time. Ignore the ones you do not know. AuthZero ignores fields of an answer that it does not know.
   license:
     name: Apache 2.0
@@ -24,7 +24,7 @@ paths:
     post:
       operationId: askSignInStep
       summary: May this sign-in continue?
-      description: Answer within 3 seconds with the status 200. Every other status, a redirect, or an answer outside this contract counts as a failure. The question carries an HTTP message signature (RFC 9421) with a key that your tenant publishes.
+      description: Answer within 3 seconds with the status 200. Every other status, a redirect, or an answer outside this contract counts as a failure. The question carries an HTTP message signature (RFC 9421) with a key that your application publishes.
       parameters:
         - name: Content-Digest
           in: header
@@ -51,7 +51,7 @@ paths:
               id: 0199f410-3e2a-7a91-8c4d-b7f06e5d9a13
               type: sign_in
               mode: enforce
-              tenant: https://your-tenant.authzero.dev
+              application: https://your-application.authzero.dev
               person:
                 id: 0199f3a2-91b4-7c05-8d1e-6a2f4b7c9e10
                 external_id: customer-4821
@@ -83,7 +83,7 @@ components:
         - id
         - type
         - mode
-        - tenant
+        - application
         - person
         - method
         - time
@@ -104,10 +104,10 @@ components:
             - observe
             - enforce
           description: With observe, your answer is only recorded.
-        tenant:
+        application:
           type: string
           format: uri
-          description: The issuer of your tenant.
+          description: The issuer of your application.
         person:
           type: object
           required:
@@ -151,7 +151,7 @@ components:
       description: With refuse. One line of plain text for the person. Without it they see a neutral sentence.
     Result:
       type: object
-      description: The claims of the signed JWT with which your page sends the person back, to /signin/step/return?result=… at the issuer of your tenant. Its typ is authzero-sign-in-step+jwt, and its kid names one of the public keys that you registered.
+      description: The claims of the signed JWT with which your page sends the person back, to /signin/step/return?result=… at the issuer of your application. Its typ is authzero-sign-in-step+jwt, and its kid names one of the public keys that you registered.
       required:
         - aud
         - sub
@@ -163,7 +163,7 @@ components:
         aud:
           type: string
           format: uri
-          description: The issuer of your tenant.
+          description: The issuer of your application.
         sub:
           type: string
           format: uuid

@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: AuthZero SCIM API
-  version: 0.3.0
-  description: The company's directory calls this API to create, change and suspend the users of a connection. It follows SCIM 2.0 (RFC 7643 and RFC 7644) and is served on each tenant's host. The bearer token belongs to the user sync of one connection and reaches only the users and groups of that sync. Attributes that are not listed here are accepted and ignored.
+  version: 0.4.0
+  description: The company's directory calls this API to create, change and suspend the users of a connection. It follows SCIM 2.0 (RFC 7643 and RFC 7644) and is served on each application's host. The bearer token belongs to the user sync of one connection and reaches only the users and groups of that sync. Attributes that are not listed here are accepted and ignored.
   license:
     name: Apache 2.0
     identifier: Apache-2.0
@@ -11,10 +11,10 @@ info:
     url: https://developers.authzero.dev
     email: isroil@authzero.dev
 servers:
-  - url: https://{tenant}.{installationDomain}/scim/v2
+  - url: https://{application}.{installationDomain}/scim/v2
     variables:
-      tenant:
-        default: your-tenant
+      application:
+        default: your-application
       installationDomain:
         default: authzero.dev
 security:
@@ -69,7 +69,7 @@ paths:
     post:
       operationId: createScimUser
       summary: Add a user
-      description: The address must be in a verified domain of the connection. If a user already has this address, the sync takes that user over. The user joins the organization of the connection.
+      description: The address must be in a verified domain of the connection. If a user already has this address, the sync takes that user over. The user joins the tenant of the connection.
       requestBody:
         $ref: "#/components/requestBodies/User"
       responses:
@@ -412,6 +412,15 @@ components:
               value:
                 type: string
                 description: The id of a user of this sync. Groups inside groups are not supported.
+              type:
+                type: string
+                readOnly: true
+                example: User
+              $ref:
+                type: string
+                format: uri
+                readOnly: true
+                description: The address of the user.
         meta:
           $ref: "#/components/schemas/Meta"
     Patch:

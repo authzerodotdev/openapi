@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: AuthZero Connected accounts API
-  version: 0.3.0
-  description: A server of a tenant gets access tokens for the accounts that people have connected at outside services, also while the person is away. Callers present an access token for the built-in resource `{issuer}/connected-accounts`, issued to a client acting for itself. A client sees only the services that list it with without_person. The tenant comes from the host, never from the request.
+  version: 0.4.0
+  description: A server of an application gets access tokens for the accounts that people have connected at outside services, also while the person is away. Callers present an access token for the built-in resource `{issuer}/connected-accounts`, issued to a client acting for itself. A client sees only the services that list it with without_person. The application comes from the host, never from the request.
   license:
     name: Apache 2.0
     identifier: Apache-2.0
@@ -11,10 +11,10 @@ info:
     url: https://developers.authzero.dev
     email: isroil@authzero.dev
 servers:
-  - url: https://{tenant}.{domain}
+  - url: https://{application}.{domain}
     variables:
-      tenant:
-        default: your-tenant
+      application:
+        default: your-application
       domain:
         default: authzero.dev
 security:
@@ -130,7 +130,7 @@ components:
         clientCredentials:
           tokenUrl: /oauth/token
           scopes:
-            authzero:connected_accounts: Use the connected accounts of the tenant's users
+            authzero:connected_accounts: Use the connected accounts of the application's users
   parameters:
     User:
       name: user

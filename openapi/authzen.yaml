@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: AuthZero AuthZEN API
-  version: 0.3.0
-  description: The OpenID AuthZEN Authorization API 1.0 (Final, 11 January 2026), served by each tenant's issuer. Callers present an access token for the tenant's built-in resource `{issuer}/access` with the scope `authzero:evaluate`, issued to a client acting for itself; subject and resource search need `authzero:search` instead. A denial that a person can lift follows the AuthZEN Access Request and Approval Profile 1.0, draft of 18 December 2026. The tenant comes from the host, never from the request.
+  version: 0.4.0
+  description: The OpenID AuthZEN Authorization API 1.0 (Final, 11 January 2026), served by each application's issuer. Callers present an access token for the application's built-in resource `{issuer}/access` with the scope `authzero:evaluate`, issued to a client acting for itself; subject and resource search need `authzero:search` instead. A denial that a person can lift follows the AuthZEN Access Request and Approval Profile 1.0, draft of 18 December 2026. The application comes from the host, never from the request.
   license:
     name: Apache 2.0
     identifier: Apache-2.0
@@ -11,10 +11,10 @@ info:
     url: https://developers.authzero.dev
     email: isroil@authzero.dev
 servers:
-  - url: https://{tenant}.{domain}
+  - url: https://{application}.{domain}
     variables:
-      tenant:
-        default: your-tenant
+      application:
+        default: your-application
       domain:
         default: authzero.dev
 security:
@@ -162,7 +162,7 @@ paths:
     post:
       operationId: requestAccess
       summary: Ask a person to lift a denial
-      description: Only for a denial with `context.access_request`. Send the same subject, action, resource and context again, with the `binding_token`. The holders of the role get an email and answer on a page of the tenant. The same request while one waits returns that one. A client may add `business_justification` to the context; the person sees it as the words of the application. `items` and `callback` are not supported; subscribe to the webhook `approval.decided` instead.
+      description: Only for a denial with `context.access_request`. Send the same subject, action, resource and context again, with the `binding_token`. The holders of the role get an email and answer on a page of the application. The same request while one waits returns that one. A client may add `business_justification` to the context; the person sees it as the words of the client. `items` and `callback` are not supported; subscribe to the webhook `approval.decided` instead.
       parameters:
         - $ref: "#/components/parameters/RequestID"
       requestBody:
@@ -244,8 +244,8 @@ paths:
   /access/v1/search/action:
     post:
       operationId: searchActions
-      summary: The permissions a subject holds in an organization, or with a resource of a defined type the actions allowed on it; sorted, never paged
-      description: If the tenant's own engine decides about the resource type, the actions are those the engine lists.
+      summary: The permissions a subject holds in a tenant, or with a resource of a defined type the actions allowed on it; sorted, never paged
+      description: If the application's own engine decides about the resource type, the actions are those the engine lists.
       parameters:
         - $ref: "#/components/parameters/RequestID"
       requestBody:
@@ -298,7 +298,7 @@ paths:
     post:
       operationId: searchSubjects
       summary: The users the action is allowed for on the resource, decided one by one with the evaluation rules
-      description: Searches the members of the organization in `context.organization`, or of the tenant's default organization. A page holds at most 100 subjects; `page.next_token` is empty when the search is done. A token is bound to the model revision, and a model change ends the search with 400. If the tenant's own engine decides about the resource type, it is asked about each member. A page can then hold few subjects, or none, and still have a `next_token`.
+      description: Searches the members of the tenant in `context.tenant`, or of the application's default tenant. A page holds at most 100 subjects; `page.next_token` is empty when the search is done. A token is bound to the model revision, and a model change ends the search with 400. If the application's own engine decides about the resource type, it is asked about each member. A page can then hold few subjects, or none, and still have a `next_token`. A client may search for subjects and resources 300 times in a minute, and four such searches of an application run at the same time. Above that the answer is 429 with `Retry-After`.
       parameters:
         - $ref: "#/components/parameters/RequestID"
       requestBody:
@@ -364,6 +364,8 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/TooManySearches"
         "500":
           $ref: "#/components/responses/Error"
         "501":
@@ -374,7 +376,7 @@ paths:
     post:
       operationId: searchResources
       summary: The resources of a type on which the action is allowed for the subject
-      description: Only resources named in stored relationships of the organization are candidates, so resources reached only through a role or a property relation are not found. Paging works as for subject search. If the tenant's own engine decides about the resource type, the resources are those the engine lists.
+      description: Only resources named in stored relationships of the tenant are candidates, so resources reached only through a role or a property relation are not found. Paging works as for subject search. If the application's own engine decides about the resource type, the resources are those the engine lists. The limits are those of subject search.
       parameters:
         - $ref: "#/components/parameters/RequestID"
       requestBody:
@@ -438,6 +440,8 @@ paths:
           $ref: "#/components/responses/Error"
         "403":
           $ref: "#/components/responses/Error"
+        "429":
+          $ref: "#/components/responses/TooManySearches"
         "500":
           $ref: "#/components/responses/Error"
         "501":
@@ -515,8 +519,27 @@ components:
                   - too_many_requests
               detail:
                 type: string
+    TooManySearches:
+      description: Too many searches of this client in a minute, or of the application at the same time
+      headers:
+        Retry-After:
+          schema:
+            type: integer
+          description: Seconds until another search can work
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - error
+            properties:
+              error:
+                type: string
+                const: rate_limited
+              error_description:
+                type: string
     NotSearchable:
-      description: The tenant's own authorization engine decides about this resource type and does not offer this list
+      description: The application's own authorization engine decides about this resource type and does not offer this list
       content:
         application/json:
           schema:
@@ -530,7 +553,7 @@ components:
               error_description:
                 type: string
     EngineUnavailable:
-      description: The tenant's own authorization engine decides about this resource type and gave no usable list
+      description: The application's own authorization engine decides about this resource type and gave no usable list
       content:
         application/json:
           schema:
@@ -572,15 +595,21 @@ components:
     Context:
       type: object
       properties:
-        organization:
+        tenant:
           type: string
-          description: The organization's identifier; a membership must back it. Users default to the tenant's default organization
+          description: The tenant's identifier; a membership must back it. Users default to the application's default tenant
         include_reasons:
           type: boolean
           default: false
         agent:
           type: string
-          description: The client that acts for the subject, as the MCP binding (COAZ) sends it. A judge and a person who is asked see it. It never widens a decision
+          description: The client that acts for the subject, as the MCP binding (COAZ) sends it. A judge and a person who is asked see it. It never widens a decision. When it is an agent, the subject cannot use a permission that changes who has access, such as authzero:members.manage (agent_changes_authorization)
+        act:
+          $ref: "#/components/schemas/Actor"
+        audience:
+          type: string
+          format: uri
+          description: The identifier of the API that the agent calls. With it, the consent of the person to the first agent has to cover the action and the object (grant_expired, delegation_exceeded). Without it the caller checks the scopes of the token itself
         approval:
           type: object
           description: The `approval` of a finished access request. It counts only for the client, subject, action, resource and context it was given for
@@ -592,6 +621,16 @@ components:
               format: uuid
       additionalProperties:
         description: Passed to a connected authorization engine
+    Actor:
+      type: object
+      description: "The agents that act for the subject, as the `act` claim of the token has them (RFC 8693): the current one, and inside it the one that passed access on. At most three (delegation_too_deep). They never widen a decision"
+      required:
+        - sub
+      properties:
+        sub:
+          type: string
+        act:
+          $ref: "#/components/schemas/Actor"
     EvaluationDefaults:
       type: object
       properties:
@@ -632,7 +671,7 @@ components:
           properties:
             reason:
               type: string
-              description: The rule that decided. `engine_allows` and `engine_denies` come from the tenant's own authorization engine; `engine_refused` means it rejected the question and `engine_unavailable` that it gave no usable answer, and both deny. `approval_required` means that a person has to approve. After an approval was sent, it can also be `approval_expired`, `out_of_scope` when the approval is for something else, `grant_pending` when nobody has answered yet, and `policy_denied` when a person said no.
+              description: The rule that decided. `engine_allows` and `engine_denies` come from the application's own authorization engine; `engine_refused` means it rejected the question and `engine_unavailable` that it gave no usable answer, and both deny. `approval_required` means that a person has to approve. After an approval was sent, it can also be `approval_expired`, `out_of_scope` when the approval is for something else, `grant_pending` when nobody has answered yet, and `policy_denied` when a person said no. For an agent, `grant_expired` means that there is no consent any more, `delegation_exceeded` that it covers something else, `delegation_too_deep` that more than three agents act one after the other, and `agent_changes_authorization` that no agent may do this.
             model_revision:
               type: integer
             next_action:
@@ -698,12 +737,12 @@ components:
           type: object
           description: The context of the denied question, unchanged
           properties:
-            organization:
+            tenant:
               type: string
             business_justification:
               type: string
               maxLength: 500
-              description: Why it is needed. The person sees it as words of the application
+              description: Why it is needed. The person sees it as words of the client
           additionalProperties:
             description: As in the denied question
         denial:

@@ -8,21 +8,22 @@
 
 | File | API | Base address |
 |---|---|---|
-| [management](openapi/management.yaml) | Tenants, users, applications, access, and everything else in the console | `https://console.authzero.dev/api/v1` |
-| [authzen](openapi/authzen.yaml) | Ask whether somebody may do something ([guide](https://developers.authzero.dev/authzen)) | your tenant |
-| [organizations](openapi/organizations.yaml) | An admin page for your business customers ([guide](https://developers.authzero.dev/organizations-api)) | your tenant |
-| [sign-in](openapi/sign-in.yaml) | Your own sign-in page ([guide](https://developers.authzero.dev/own-sign-in-page)) | your tenant |
+| [management](openapi/management.yaml) | Applications, users, clients, access, and everything else in the console | `https://console.authzero.dev/api/v1` |
+| [authzen](openapi/authzen.yaml) | Ask whether somebody may do something ([guide](https://developers.authzero.dev/authzen)) | your application |
+| [tenants](openapi/tenants.yaml) | An admin page for your business customers ([guide](https://developers.authzero.dev/tenants-api)) | your application |
+| [sign-in](openapi/sign-in.yaml) | Your own sign-in page ([guide](https://developers.authzero.dev/own-sign-in-page)) | your application |
 | [sign-in-step](openapi/sign-in-step.yaml) | Your own step in sign-in ([guide](https://developers.authzero.dev/own-step)) | your service |
-| [scim](openapi/scim.yaml) | Users from a company's directory ([guide](https://developers.authzero.dev/user-sync)) | your tenant |
-| [signals](openapi/signals.yaml) | Security events from a company's identity provider ([guide](https://developers.authzero.dev/security-signals)) | your tenant |
-| [signal-streams](openapi/signal-streams.yaml) | Security events for your applications ([guide](https://developers.authzero.dev/signal-streams)) | your tenant |
-| [vault](openapi/vault.yaml) | Secrets of your customers ([guide](https://developers.authzero.dev/vault)) | your tenant |
-| [connected-accounts](openapi/connected-accounts.yaml) | Accounts that people connected at other services | your tenant |
-| [relay](openapi/relay.yaml) | Calls with a key that the caller never sees ([guide](https://developers.authzero.dev/relay)) | your tenant |
-| [clearance](openapi/clearance.yaml) | Requests of agents that wait for a person ([guide](https://developers.authzero.dev/clearance)) | your tenant |
-| [sandboxes](openapi/sandboxes.yaml) | Programs that sign in with the token of their platform ([guide](https://developers.authzero.dev/sandboxes)) | your tenant |
+| [scim](openapi/scim.yaml) | Users from a company's directory ([guide](https://developers.authzero.dev/user-sync)) | your application |
+| [signals](openapi/signals.yaml) | Security events from a company's identity provider ([guide](https://developers.authzero.dev/security-signals)) | your application |
+| [signal-streams](openapi/signal-streams.yaml) | Security events for your applications ([guide](https://developers.authzero.dev/signal-streams)) | your application |
+| [vault](openapi/vault.yaml) | Secrets of your customers ([guide](https://developers.authzero.dev/vault)) | your application |
+| [connected-accounts](openapi/connected-accounts.yaml) | Accounts that people connected at other services | your application |
+| [relay](openapi/relay.yaml) | Calls with a key that the caller never sees ([guide](https://developers.authzero.dev/relay)) | your application |
+| [mcp-events](openapi/mcp-events.yaml) | Webhooks of your system that become events for agents ([guide](https://developers.authzero.dev/relay/mcp-events)) | your application |
+| [clearance](openapi/clearance.yaml) | Requests of agents that wait for a person ([guide](https://developers.authzero.dev/clearance)) | your application |
+| [sandboxes](openapi/sandboxes.yaml) | Programs that sign in with the token of their platform ([guide](https://developers.authzero.dev/sandboxes)) | your application |
 
-Your tenant is at `https://YOUR-TENANT.authzero.dev`. OAuth 2.0 and OpenID Connect have standard metadata instead: `https://YOUR-TENANT.authzero.dev/.well-known/openid-configuration`.
+Your application is at `https://YOUR-APPLICATION.authzero.dev`. OAuth 2.0 and OpenID Connect have standard metadata instead: `https://YOUR-APPLICATION.authzero.dev/.well-known/openid-configuration`.
 
 ## Generate a client
 

@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: AuthZero sandboxes
-  version: 0.3.0
-  description: A program in a sandbox signs in with the token of its platform, at the token endpoint of the tenant, by token exchange (RFC 8693). With `mission_intent` or `task` in that request, the token for the proxy belongs to a task, and routes of Relay that need a task accept it. It then reaches other servers through a proxy (RFC 9110, section 9.3.6), whose address the console shows. Connections to hosts of Relay are opened by the proxy, with certificates of an authority that belongs to the client. The operation here returns the certificates of that authority. The tenant comes from the host, and the client from the token.
+  version: 0.4.0
+  description: A program in a sandbox signs in with the token of its platform, at the token endpoint of the application, by token exchange (RFC 8693). With `mission_intent` or `task` in that request, the token for the proxy belongs to a task, and routes of Relay that need a task accept it. It then reaches other servers through a proxy (RFC 9110, section 9.3.6), whose address the console shows. Connections to hosts of Relay are opened by the proxy, with certificates of an authority that belongs to the client. The operation here returns the certificates of that authority. The application comes from the host, and the client from the token.
   license:
     name: Apache 2.0
     identifier: Apache-2.0
@@ -11,10 +11,10 @@ info:
     url: https://developers.authzero.dev
     email: isroil@authzero.dev
 servers:
-  - url: https://{tenant}.{domain}
+  - url: https://{application}.{domain}
     variables:
-      tenant:
-        default: your-tenant
+      application:
+        default: your-application
       domain:
         default: authzero.dev
 security:

@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: AuthZero signal streams
-  version: 0.3.0
-  description: Your applications learn within seconds that a session ended, that a user was suspended or deleted, or that a passkey changed. This is the transmitter of the OpenID Shared Signals Framework 1.0, with delivery by push (RFC 8935) of Security Event Tokens (RFC 8417). Callers present an access token for the built-in resource `{issuer}/ssf`, issued to a client acting for itself that an administrator listed. The tenant comes from the host, never from the request.
+  version: 0.4.0
+  description: Your applications learn within seconds that a session ended, that a user was suspended or deleted, or that a passkey changed. This is the transmitter of the OpenID Shared Signals Framework 1.0, with delivery by push (RFC 8935) of Security Event Tokens (RFC 8417). Callers present an access token for the built-in resource `{issuer}/ssf`, issued to a client acting for itself that an administrator listed. The application comes from the host, never from the request.
   license:
     name: Apache 2.0
     identifier: Apache-2.0
@@ -11,10 +11,10 @@ info:
     url: https://developers.authzero.dev
     email: isroil@authzero.dev
 servers:
-  - url: https://{tenant}.{domain}
+  - url: https://{application}.{domain}
     variables:
-      tenant:
-        default: your-tenant
+      application:
+        default: your-application
       domain:
         default: authzero.dev
 security:
@@ -224,7 +224,7 @@ components:
       description: An access token of a client for `resource={issuer}/ssf`, with the DPoP proof if the token is bound to a key. A client has these scopes only when an administrator listed it.
       flows:
         clientCredentials:
-          tokenUrl: https://your-tenant.authzero.dev/oauth/token
+          tokenUrl: https://your-application.authzero.dev/oauth/token
           scopes:
             ssf.read: Read the stream and its status
             ssf.manage: Create, change and delete the stream. It includes reading.
@@ -335,7 +335,7 @@ components:
           type: string
           format: uri
           maxLength: 2048
-          description: A public HTTPS address. Development tenants may use localhost.
+          description: A public HTTPS address. Development applications may use localhost.
     NewDelivery:
       type: object
       required:
@@ -349,7 +349,7 @@ components:
           type: string
           format: uri
           maxLength: 2048
-          description: A public HTTPS address. Development tenants may use localhost.
+          description: A public HTTPS address. Development applications may use localhost.
         authorization_header:
           type: string
           maxLength: 4096
@@ -387,6 +387,25 @@ components:
         description:
           type: string
           maxLength: 500
+        iss:
+          type: string
+          description: You may send back what you read here and in the next four members. Another value is refused with 400.
+        aud:
+          oneOf:
+            - type: string
+            - type: array
+              items:
+                type: string
+        events_supported:
+          type: array
+          items:
+            type: string
+        events_delivered:
+          type: array
+          items:
+            type: string
+        min_verification_interval:
+          type: integer
     Stream:
       type: object
       additionalProperties: false

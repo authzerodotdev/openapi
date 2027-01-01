@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: AuthZero Vault API
-  version: 0.3.0
-  description: Services of a tenant keep and read secrets on the tenant's own host. Callers present an access token for the built-in resource `{issuer}/vault`, issued to a client acting for itself. Access is given to a client for one collection. The tenant comes from the host, never from the request.
+  version: 0.4.0
+  description: Services of an application keep and read secrets on the application's own host. Callers present an access token for the built-in resource `{issuer}/vault`, issued to a client acting for itself. Access is given to a client for one collection. The application comes from the host, never from the request.
   license:
     name: Apache 2.0
     identifier: Apache-2.0
@@ -11,10 +11,10 @@ info:
     url: https://developers.authzero.dev
     email: isroil@authzero.dev
 servers:
-  - url: https://{tenant}.{domain}
+  - url: https://{application}.{domain}
     variables:
-      tenant:
-        default: your-tenant
+      application:
+        default: your-application
       domain:
         default: authzero.dev
 security:
@@ -36,7 +36,7 @@ paths:
   /vault/v1/collections/{collection}/secrets:
     parameters:
       - $ref: "#/components/parameters/Collection"
-      - $ref: "#/components/parameters/Organization"
+      - $ref: "#/components/parameters/Tenant"
       - $ref: "#/components/parameters/User"
     get:
       operationId: listSecrets
@@ -78,7 +78,7 @@ paths:
     parameters:
       - $ref: "#/components/parameters/Collection"
       - $ref: "#/components/parameters/Name"
-      - $ref: "#/components/parameters/Organization"
+      - $ref: "#/components/parameters/Tenant"
       - $ref: "#/components/parameters/User"
     get:
       operationId: getSecret
@@ -179,7 +179,7 @@ paths:
     parameters:
       - $ref: "#/components/parameters/Collection"
       - $ref: "#/components/parameters/Name"
-      - $ref: "#/components/parameters/Organization"
+      - $ref: "#/components/parameters/Tenant"
       - $ref: "#/components/parameters/User"
     get:
       operationId: readSecretValue
@@ -245,17 +245,17 @@ components:
       schema:
         type: string
         pattern: ^[a-z0-9][a-z0-9._-]{0,127}$
-    Organization:
-      name: organization
+    Tenant:
+      name: tenant
       in: query
-      description: The organization that owns the secret. Without organization and user, the tenant owns it.
+      description: The tenant that owns the secret. Without tenant and user, the application owns it.
       schema:
         type: string
         format: uuid
     User:
       name: user
       in: query
-      description: The user who owns the secret. It cannot be combined with organization.
+      description: The user who owns the secret. It cannot be combined with tenant.
       schema:
         type: string
         format: uuid
@@ -289,13 +289,13 @@ components:
             type:
               type: string
               enum:
+                - application
                 - tenant
-                - organization
                 - user
             id:
               type: string
               format: uuid
-              description: Absent when the tenant is the owner.
+              description: Absent when the application is the owner.
         version:
           type: integer
           minimum: 1
@@ -329,8 +329,9 @@ components:
             - bearer
             - header
             - basic
+            - aws_v4
           default: bearer
-          description: "bearer sends Authorization: Bearer, header sends a header of your choice, and basic sends the value as a password (RFC 7617)."
+          description: "bearer sends Authorization: Bearer, header sends a header of your choice, and basic sends the value as a password (RFC 7617). aws_v4 sends nothing of the value: Relay signs each request with it (AWS Signature Version 4)."
         header:
           type: string
           maxLength: 64
@@ -343,6 +344,18 @@ components:
           type: string
           maxLength: 256
           description: Only with basic.
+        key_id:
+          type: string
+          maxLength: 128
+          description: The ID of the access key; only with aws_v4. The value is the secret access key.
+        region:
+          type: string
+          maxLength: 40
+          description: The region of the service, such as eu-central-1; only with aws_v4.
+        service:
+          type: string
+          maxLength: 40
+          description: The name of the service in the signature, such as s3 or execute-api; only with aws_v4.
     Error:
       type: object
       required:

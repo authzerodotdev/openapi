@@ -1,8 +1,8 @@
 openapi: 3.1.0
 info:
   title: AuthZero security signals
-  version: 0.3.0
-  description: A company's identity provider sends its security events here. It follows the OpenID Shared Signals Framework 1.0 with delivery by push (RFC 8935) of Security Event Tokens (RFC 8417), and is served on each tenant's host. The bearer token belongs to one connection, and each event must also carry the signature of that connection's provider.
+  version: 0.4.0
+  description: A company's identity provider sends its security events here. It follows the OpenID Shared Signals Framework 1.0 with delivery by push (RFC 8935) of Security Event Tokens (RFC 8417), and is served on each application's host. The bearer token belongs to one connection, and each event must also carry the signature of that connection's provider.
   license:
     name: Apache 2.0
     identifier: Apache-2.0
@@ -11,10 +11,10 @@ info:
     url: https://developers.authzero.dev
     email: isroil@authzero.dev
 servers:
-  - url: https://{tenant}.{installationDomain}
+  - url: https://{application}.{installationDomain}
     variables:
-      tenant:
-        default: your-tenant
+      application:
+        default: your-application
       installationDomain:
         default: authzero.dev
 security:

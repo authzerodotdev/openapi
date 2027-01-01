@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: AuthZero Clearance for agents
-  version: 0.3.0
+  version: 0.4.0
   description: "What an agent needs beside Relay: news about the requests that wait for a person, and a way to say that its task is done. Callers present the same access token as at Relay, for the resource `{issuer}/relay`. An agent sees only its own requests, and only those of the task its token belongs to. With a token of a person it sees only the requests it made for that person. Nothing here can approve a request. That takes a person who is signed in."
   license:
     name: Apache 2.0
@@ -11,10 +11,10 @@ info:
     url: https://developers.authzero.dev
     email: isroil@authzero.dev
 servers:
-  - url: https://{tenant}.{domain}
+  - url: https://{application}.{domain}
     variables:
-      tenant:
-        default: your-tenant
+      application:
+        default: your-application
       domain:
         default: authzero.dev
 security:

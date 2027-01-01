@@ -1,8 +1,8 @@
-openapi: 3.1.0
+openapi: 3.2.0
 info:
   title: AuthZero Relay
-  version: 0.3.0
-  description: Relay sends a request to another service and adds the credential on the way, so that the caller never holds it. Callers present an access token for the built-in resource `{issuer}/relay`. Its scopes are the permissions of the routes, such as `github:read`. The token belongs to a client that acts for itself, or to a person who allowed the client. Only the token says whose credential is used, never the request. The tenant comes from the host, and the server from the route. Neither is ever taken from the request.
+  version: 0.4.0
+  description: Relay sends a request to another service and adds the credential on the way, so that the caller never holds it. Callers present an access token for the built-in resource `{issuer}/relay`. Its scopes are the permissions of the routes, such as `github:read`. The token belongs to a client that acts for itself, or to a person who allowed the client. Only the token says whose credential is used, never the request. The application comes from the host, and the server from the route. Neither is ever taken from the request.
   license:
     name: Apache 2.0
     identifier: Apache-2.0
@@ -11,10 +11,10 @@ info:
     url: https://developers.authzero.dev
     email: isroil@authzero.dev
 servers:
-  - url: https://{tenant}.{domain}
+  - url: https://{application}.{domain}
     variables:
-      tenant:
-        default: your-tenant
+      application:
+        default: your-application
       domain:
         default: authzero.dev
 security:
@@ -107,6 +107,16 @@ paths:
           $ref: "#/components/responses/Answer"
         default:
           $ref: "#/components/responses/Error"
+    query:
+      operationId: callWithQuery
+      summary: Send a request that reads and has a body
+      requestBody:
+        $ref: "#/components/requestBodies/Any"
+      responses:
+        "200":
+          $ref: "#/components/responses/Answer"
+        default:
+          $ref: "#/components/responses/Error"
     delete:
       operationId: callWithDelete
       summary: Send a request that deletes
@@ -136,7 +146,7 @@ components:
           schema: {}
   headers:
     ProxyStatus:
-      description: Who answered (RFC 9209), for example `AuthZero; received-status=200`. When data protection masked something in the request, details names it, for example `AuthZero; received-status=200; details="masked payment_card"`.
+      description: 'Who answered (RFC 9209), for example `AuthZero; received-status=200`. When data protection masked something in the request, details names it, for example `AuthZero; received-status=200; details="masked payment_card"`. What was changed in the answer begins with `answer`, for example `answer masked payment_card` and `answer removed 1` for a text that gave orders to the agent. An error with received-status means that the service answered and Relay kept the answer back: the service may have done what was asked.'
       schema:
         type: string
   schemas:
@@ -176,19 +186,24 @@ components:
             - sensitive_data
             - unchecked_data
             - data_check_unavailable
+            - sensitive_answer
+            - unchecked_answer
+            - answer_check_unavailable
+            - no_sockets
             - person_required
-            - organization_required
+            - tenant_required
             - not_connected
             - needs_reconnection
             - sign_in_required
             - access_ended
             - limit_reached
             - signature_unavailable
+            - unsignable_request
         error_description:
           type: string
         detected:
           type: array
-          description: Only with sensitive_data. What data protection found, by the names of its detectors. The data itself is never repeated.
+          description: Only with sensitive_data and sensitive_answer. What data protection found, by the names of its detectors. The data itself is never repeated.
           items:
             type: string
             enum:

@@ -1,0 +1,1520 @@
+openapi: 3.1.0
+info:
+  title: AuthZero tenant API
+  version: 0.4.0
+  description: "Lets the builder's own product offer an admin page for its business customers. It is served on each application's host. Callers present an access token from that application for the built-in resource `{issuer}/tenants` with the scope `authzero:tenants`, issued to a signed-in user. Every request runs in tenant scope for the tenant in the path. A token naming another tenant, or a caller who is not a member, gets 404. A member whose roles lack the route's permission gets 403. The permissions are defined by AuthZero in every application and can be put into any role: `authzero:members.read`, `authzero:members.manage`, `authzero:invitations.manage`, `authzero:relationships.manage`, `authzero:audit_log.read`, `authzero:agents.read`, `authzero:domains.manage`, `authzero:sso.manage` and `authzero:webhooks.manage`. An agent that acts for a person cannot use the ones that change who has access or where data goes. `authzero:sso.manage` also opens the setup portal at `{issuer}/setup` for a member of the tenant, and so does `authzero:audit_log.manage`, for the audit log and where it is sent, and `authzero:agents.read`, for the agents that can act for its people."
+  license:
+    name: Apache 2.0
+    identifier: Apache-2.0
+  contact:
+    name: AuthZero
+    url: https://developers.authzero.dev
+    email: isroil@authzero.dev
+servers:
+  - url: https://{application}.{installationDomain}/tenants/v1
+    variables:
+      application:
+        default: your-application
+      installationDomain:
+        default: authzero.dev
+security:
+  - userToken: []
+paths:
+  /{tenant}/members:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+    get:
+      operationId: listMembers
+      summary: List the tenant's members and their roles there; needs authzero:members.read
+      parameters:
+        - name: after
+          in: query
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "200":
+          description: A page of members
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - members
+                properties:
+                  members:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Member"
+                  next_after:
+                    type: string
+                    format: uuid
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/members/{user}:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+      - $ref: "#/components/parameters/User"
+    get:
+      operationId: getMember
+      summary: One member; needs authzero:members.read
+      responses:
+        "200":
+          description: The member
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Member"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeMember
+      summary: End the membership, and the member's roles and grants in this tenant; needs authzero:members.manage
+      responses:
+        "204":
+          description: Removed
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/members/{user}/roles:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+      - $ref: "#/components/parameters/User"
+    put:
+      operationId: setMemberRoles
+      summary: Replace the member's roles in this tenant; needs authzero:members.manage
+      description: A role the member does not already hold may be given only if the caller holds every permission it contains in this tenant (403 role_exceeds_permissions).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - roles
+              properties:
+                roles:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: string
+      responses:
+        "200":
+          description: The member's roles
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - roles
+                properties:
+                  roles:
+                    type: array
+                    items:
+                      type: string
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/roles:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+    get:
+      operationId: listRoles
+      summary: The application's roles, to choose from; needs authzero:members.read
+      responses:
+        "200":
+          description: The roles
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - roles
+                properties:
+                  roles:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - name
+                        - permissions
+                      properties:
+                        name:
+                          type: string
+                        description:
+                          type: string
+                        permissions:
+                          type: array
+                          items:
+                            type: string
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/invitations:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+    get:
+      operationId: listInvitations
+      summary: The tenant's pending invitations; needs authzero:invitations.manage
+      responses:
+        "200":
+          description: The pending invitations
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - invitations
+                properties:
+                  invitations:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Invitation"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: invite
+      summary: Invite a person by email; needs authzero:invitations.manage
+      description: Every role given must contain only permissions the caller holds in this tenant (403 role_exceeds_permissions). The invitee accepts on a page of the application with the invited address, verified. An invitation lasts 7 days, is used once and can be revoked; a tenant has at most 100 pending (409 too_many_invitations). The application can reach a limit for all of its tenants (429 limit_reached).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - email
+              properties:
+                email:
+                  type: string
+                  format: email
+                roles:
+                  type: array
+                  maxItems: 200
+                  items:
+                    type: string
+      responses:
+        "201":
+          description: The invitation
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Invitation"
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/invitations/{invitation}:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+      - name: invitation
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    delete:
+      operationId: revokeInvitation
+      summary: Revoke a pending invitation; needs authzero:invitations.manage
+      responses:
+        "204":
+          description: Revoked
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/relationships:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+    get:
+      operationId: listRelationships
+      summary: The tenant's relationships; needs authzero:relationships.manage
+      parameters:
+        - name: resource_type
+          in: query
+          schema:
+            type: string
+        - name: resource_id
+          in: query
+          schema:
+            type: string
+        - name: relation
+          in: query
+          schema:
+            type: string
+        - name: subject_type
+          in: query
+          schema:
+            type: string
+        - name: subject_id
+          in: query
+          schema:
+            type: string
+        - name: after
+          in: query
+          schema:
+            type: string
+          description: The next_after of the previous page.
+      responses:
+        "200":
+          description: Up to 100 relationships, ordered
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/RelationshipPage"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: writeRelationships
+      summary: Change relationships
+      description: With authzero:relationships.manage any change is allowed. Without it, every relationship written or deleted must name a relation that grants actions on its resource, and the caller must be allowed each of those actions on that resource themselves (403 relationship_exceeds_permissions).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RelationshipWrite"
+      responses:
+        "200":
+          description: The model revision after the write
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - model_revision
+                properties:
+                  model_revision:
+                    type: integer
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/audit-log:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+    get:
+      operationId: listAuditLog
+      summary: The tenant's security events, newest first; needs authzero:audit_log.read
+      description: Who signed in, who came and went, and what changed in the settings of the tenant, for the last 30 days. A person at your side appears under the name of your product, never with their own.
+      parameters:
+        - name: q
+          in: query
+          schema:
+            type: string
+            maxLength: 512
+          description: Text to find in any field, ignoring case.
+        - name: type
+          in: query
+          schema:
+            type: string
+          description: A type, or a family such as "sign_in.*".
+        - name: from
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: to
+          in: query
+          schema:
+            type: string
+            format: date-time
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 50
+        - name: after
+          in: query
+          schema:
+            type: string
+          description: The next_after of the previous page.
+      responses:
+        "200":
+          description: A page of events
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - events
+                properties:
+                  events:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/AuditEvent"
+                  next_after:
+                    type: string
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/agents:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+    get:
+      operationId: listAgents
+      summary: The agents that can act for the people of the tenant; needs authzero:agents.read
+      description: "An agent is here when it belongs to the tenant, when a person agreed to it while they acted for the tenant, or when the application approved it for the tenant or for everybody. For an agent of the tenant itself you see everything it reaches and how it proves itself. For every other agent you see only what the people of the tenant agreed to and what was approved for them. Services that the application runs itself are not in the list. The answer is complete or it is an error: when a part cannot be read, the answer is 503. A page can have fewer agents than the limit; there are more as long as next_after is present."
+      parameters:
+        - name: limit
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 50
+            default: 20
+        - name: after
+          in: query
+          schema:
+            type: string
+            maxLength: 2048
+          description: The next_after of the previous page.
+      responses:
+        "200":
+          description: A page of agents, ordered by client_id
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - agents
+                properties:
+                  agents:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Agent"
+                  next_after:
+                    type: string
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/members/{user}/suspend:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+      - $ref: "#/components/parameters/User"
+    post:
+      operationId: suspendMember
+      summary: Suspend the account of a member everywhere, not only in the tenant; needs authzero:members.manage
+      description: Only for an account that the tenant manages (404 member_not_found otherwise). All sessions and tokens end.
+      responses:
+        "204":
+          description: Suspended
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/members/{user}/reinstate:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+      - $ref: "#/components/parameters/User"
+    post:
+      operationId: reinstateMember
+      summary: Take back a suspension that the tenant made; needs authzero:members.manage
+      description: Only for an account that the tenant manages (404 member_not_found otherwise). What the application suspended stays suspended (409 suspended_by_application).
+      responses:
+        "204":
+          description: Active again
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/domains:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+    get:
+      operationId: listDomains
+      summary: The domains of the tenant; needs authzero:domains.manage
+      responses:
+        "200":
+          description: The domains, by name
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - domains
+                properties:
+                  domains:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/TenantDomain"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: addDomain
+      summary: Add a domain that the tenant will prove; needs authzero:domains.manage
+      description: The answer has the name and the value of the TXT record that proves it. A domain that a single sign-on connection of the same tenant has proved is verified at once, and so is every domain in a development application. More than one tenant can prove the same domain. Public email services are refused (400 public_email_domain).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - domain
+              properties:
+                domain:
+                  type: string
+                  minLength: 1
+                  maxLength: 230
+      responses:
+        "201":
+          description: The domain
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantDomain"
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/domains/{domain}:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+      - $ref: "#/components/parameters/EmailDomain"
+    get:
+      operationId: getDomain
+      summary: Read a domain; needs authzero:domains.manage
+      responses:
+        "200":
+          description: The domain
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantDomain"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: setDomainPolicy
+      summary: Say what happens to people who prove an address at the domain; needs authzero:domains.manage
+      description: 'With "join" they become members, without a role. With "manage" the tenant also manages their accounts, so it can suspend them everywhere. Nothing happens to people who are there already. Only one tenant can have a policy for a domain (409 domain_policy_taken). Who may set it is the choice of the application: 403 when only its own administrators may.'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - policy
+              properties:
+                policy:
+                  type: string
+                  enum:
+                    - none
+                    - join
+                    - manage
+      responses:
+        "200":
+          description: The domain
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantDomain"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: removeDomain
+      summary: Remove a domain; people stay members and stay managed; needs authzero:domains.manage
+      responses:
+        "204":
+          description: Removed
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/domains/{domain}/verify:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+      - $ref: "#/components/parameters/EmailDomain"
+    post:
+      operationId: verifyDomain
+      summary: Look for the TXT record that proves the domain; needs authzero:domains.manage
+      responses:
+        "200":
+          description: The verified domain
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TenantDomain"
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/connection:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+    get:
+      operationId: getConnection
+      summary: The single sign-on connection of the tenant; needs authzero:sso.manage
+      responses:
+        "200":
+          description: The connection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createConnection
+      summary: Let the people of the tenant sign in with their own provider; needs authzero:sso.manage
+      description: With OpenID Connect the issuer is required. Its metadata is read at once, and a provider that cannot be used is refused. The client ID and secret can follow with PATCH. With SAML the metadata of the provider can follow, because many providers give it only after they know redirect_uri and entity_id. A connection is active once it has these and a verified domain. A tenant has one connection (409 connection_exists).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: "#/components/schemas/ConnectionChanges"
+                - required:
+                    - name
+      responses:
+        "201":
+          description: The connection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateConnection
+      summary: Change or pause the connection; needs authzero:sso.manage
+      description: A new issuer needs the client secret again. A new issuer or client ID, or metadata of another provider, forgets which provider account belongs to which user; people are matched by address at their next sign-in. Then required ends as well. required needs a successful sign-in through the connection first (409 connection_not_tried).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/ConnectionChanges"
+      responses:
+        "200":
+          description: The connection
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteConnection
+      summary: Delete the connection, its domains and its client secret; needs authzero:sso.manage
+      responses:
+        "204":
+          description: Deleted
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/connection/check:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+    post:
+      operationId: checkConnection
+      summary: Read the provider's metadata again and try the client ID and secret, if it has any; needs authzero:sso.manage
+      responses:
+        "200":
+          description: Whether the provider can be used
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - ok
+                properties:
+                  ok:
+                    type: boolean
+                  failure:
+                    $ref: "#/components/schemas/ConnectionFailure"
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/connection/domains/{domain}/verify:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+      - $ref: "#/components/parameters/EmailDomain"
+    post:
+      operationId: verifyConnectionDomain
+      summary: Look for the TXT record that proves a domain of the connection; needs authzero:sso.manage
+      responses:
+        "200":
+          description: The connection with the verified domain
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Connection"
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/webhooks:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+    get:
+      operationId: listWebhooks
+      summary: List the webhook endpoints of the tenant, oldest first; needs authzero:webhooks.manage
+      responses:
+        "200":
+          description: The endpoints
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - webhooks
+                properties:
+                  webhooks:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/Webhook"
+        default:
+          $ref: "#/components/responses/Problem"
+    post:
+      operationId: createWebhook
+      summary: Register an endpoint; the response carries its signing secret, shown only once, or its public key; needs authzero:webhooks.manage
+      description: The endpoint gets only events about this tenant, and only the kinds that it sees in its audit log, with the same details. HTTPS only. Development applications may also use http or https on localhost. Deliveries are CloudEvents signed the Standard Webhooks way over id, timestamp and body. With the signature "secret" that is HMAC-SHA256 with a secret that you keep. With "public_key" it is Ed25519, and the private key never leaves AuthZero. The public keys of such an endpoint are a JWK Set at {issuer}/.well-known/webhook-keys/{endpoint id}. A tenant has at most 10 endpoints, disabled ones included; one more is refused with 409 limit_reached.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required:
+                - url
+              properties:
+                url:
+                  type: string
+                  format: uri
+                  maxLength: 2048
+                event_types:
+                  type: array
+                  maxItems: 50
+                  description: Patterns such as "*", "user.*" or "membership.added"; defaults to "*".
+                  items:
+                    type: string
+                    pattern: ^(\*|[a-z][a-z_]*\.(\*|[a-z][a-z_]*))$
+                signature:
+                  type: string
+                  enum:
+                    - secret
+                    - public_key
+                  default: secret
+                  description: How deliveries are signed. It cannot be changed later.
+      responses:
+        "201":
+          description: The endpoint with its secret or its public key
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/webhooks/{webhook}:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+      - $ref: "#/components/parameters/Webhook"
+    get:
+      operationId: getWebhook
+      summary: Read an endpoint (never its secret); needs authzero:webhooks.manage
+      responses:
+        "200":
+          description: The endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        default:
+          $ref: "#/components/responses/Problem"
+    patch:
+      operationId: updateWebhook
+      summary: Change the subscribed event types or enable and disable the endpoint; needs authzero:webhooks.manage
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                event_types:
+                  type: array
+                  maxItems: 50
+                  items:
+                    type: string
+                enabled:
+                  type: boolean
+      responses:
+        "200":
+          description: The endpoint
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Webhook"
+        default:
+          $ref: "#/components/responses/Problem"
+    delete:
+      operationId: deleteWebhook
+      summary: Delete the endpoint and its secrets; needs authzero:webhooks.manage
+      responses:
+        "204":
+          description: Deleted
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/webhooks/{webhook}/rotate:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+      - $ref: "#/components/parameters/Webhook"
+    post:
+      operationId: rotateWebhookSecret
+      summary: Issue a new secret or key pair; the old one keeps signing alongside it for 24 hours; needs authzero:webhooks.manage
+      responses:
+        "200":
+          description: The new secret, shown only once, or the new public key
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required:
+                  - previous_valid_for_seconds
+                properties:
+                  secret:
+                    type: string
+                    pattern: ^whsec_
+                    description: Only for an endpoint with the signature "secret".
+                  public_key:
+                    type: string
+                    pattern: ^whpk_
+                    description: Only for an endpoint with the signature "public_key".
+                  previous_valid_for_seconds:
+                    type: integer
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/webhooks/{webhook}/deliveries:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+      - $ref: "#/components/parameters/Webhook"
+    get:
+      operationId: listWebhookDeliveries
+      summary: The latest 50 deliveries to the endpoint, newest first; needs authzero:webhooks.manage
+      responses:
+        "200":
+          description: The deliveries
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - deliveries
+                properties:
+                  deliveries:
+                    type: array
+                    items:
+                      $ref: "#/components/schemas/WebhookDelivery"
+        default:
+          $ref: "#/components/responses/Problem"
+  /{tenant}/webhooks/{webhook}/deliveries/{delivery}/replay:
+    parameters:
+      - $ref: "#/components/parameters/Tenant"
+      - $ref: "#/components/parameters/Webhook"
+      - name: delivery
+        in: path
+        required: true
+        schema:
+          type: string
+          format: uuid
+    post:
+      operationId: replayWebhookDelivery
+      summary: Send the delivery again with the same webhook-id and a fresh timestamp and signature; needs authzero:webhooks.manage
+      responses:
+        "202":
+          description: The delivery, queued
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WebhookDelivery"
+        default:
+          $ref: "#/components/responses/Problem"
+components:
+  securitySchemes:
+    userToken:
+      type: http
+      scheme: bearer
+      description: An access token of the application for `{issuer}/tenants` with the scope `authzero:tenants`, issued to a user. DPoP-bound tokens use the DPoP scheme.
+  parameters:
+    Tenant:
+      name: tenant
+      in: path
+      required: true
+      description: The tenant's identifier.
+      schema:
+        type: string
+        format: uuid
+    User:
+      name: user
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    EmailDomain:
+      name: domain
+      in: path
+      required: true
+      schema:
+        type: string
+        maxLength: 230
+    Webhook:
+      name: webhook
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  responses:
+    Problem:
+      description: An RFC 9457 problem with a code such as invalid_token, insufficient_scope, forbidden, tenant_not_found, member_not_found, unknown_role, role_exceeds_permissions, invalid_invitation, invitation_not_found, too_many_invitations, invalid_relationship, relationship_exceeds_permissions, suspended_by_application, domain_not_found, domain_exists, domain_not_verified, domain_policy_taken, domain_policy_off, too_many_domains, connection_exists, connection_not_tried, provider_unusable, domain_taken, webhook_not_found, webhook_held or limit_reached.
+      content:
+        application/problem+json:
+          schema:
+            type: object
+            required:
+              - status
+              - code
+            properties:
+              type:
+                type: string
+              title:
+                type: string
+              status:
+                type: integer
+              code:
+                type: string
+              detail:
+                type: string
+  schemas:
+    AuditEvent:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - time
+        - type
+        - body
+      properties:
+        id:
+          type: string
+          format: uuid
+        time:
+          type: string
+          format: date-time
+        type:
+          type: string
+          example: sign_in.succeeded
+        actor:
+          type: string
+          description: "Who did it: the email address of a person, or the name of your product."
+        target:
+          type: string
+          description: "Whom or what it is about: an email address, a domain, or the name of a connection or a group."
+        address:
+          type: string
+          description: The IP address it came from, when a person of the tenant did it.
+        outcome:
+          type: string
+          example: success
+        body:
+          type: object
+          description: Details that depend on the type.
+    Agent:
+      type: object
+      additionalProperties: false
+      required:
+        - client_id
+        - registered
+        - own
+        - state
+        - access
+      properties:
+        client_id:
+          type: string
+          description: The ID of the client, or the address of its metadata document.
+        name:
+          type: string
+        registered:
+          type: boolean
+          description: False for a client that is only known by the address of its metadata document.
+        own:
+          type: boolean
+          description: The agent belongs to the tenant.
+        purpose:
+          type: string
+          description: What its owner says it is for.
+        state:
+          type: string
+          enum:
+            - active
+            - blocked
+            - not_admitted
+            - owner_unavailable
+        credentials:
+          type: array
+          description: How an agent of the tenant proves itself. Never a value, and absent for every other agent.
+          items:
+            $ref: "#/components/schemas/AgentCredential"
+        access:
+          type: array
+          items:
+            $ref: "#/components/schemas/AgentAccess"
+    AgentCredential:
+      type: object
+      additionalProperties: false
+      required:
+        - kind
+        - held_by
+        - lasting
+      properties:
+        kind:
+          type: string
+          example: client_secret
+        held_by:
+          type: string
+          enum:
+            - agent
+            - authzero
+        lasting:
+          type: boolean
+          description: It works until somebody takes it away.
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+    AgentAccess:
+      type: object
+      additionalProperties: false
+      required:
+        - target
+        - may
+        - given_by
+        - state
+      properties:
+        target:
+          type: object
+          additionalProperties: false
+          required:
+            - kind
+            - id
+          properties:
+            kind:
+              type: string
+              enum:
+                - api
+                - vault_collection
+                - relay_route
+                - outside_service
+                - partner_server
+                - recipe
+                - tenant
+            id:
+              type: string
+              example: https://api.example.com
+            name:
+              type: string
+            mcp_server:
+              type: boolean
+            resource:
+              type: string
+              description: The one thing at the target that the access is for.
+            apis:
+              type: array
+              items:
+                type: string
+        may:
+          type: array
+          description: Scopes or permissions. Empty when the target has none.
+          items:
+            type: string
+        acts_for:
+          type: string
+          enum:
+            - itself
+            - tenant
+            - people
+            - any_person
+        given_by:
+          type: string
+          enum:
+            - administrator
+            - consent
+        people:
+          type: integer
+          minimum: 0
+          description: With consent, how many people of the tenant agreed.
+        credential:
+          $ref: "#/components/schemas/AgentCredential"
+        state:
+          type: string
+          description: works, or why it does not.
+          enum:
+            - works
+            - agent_blocked
+            - agent_not_admitted
+            - owner_unavailable
+            - ended
+            - limit_reached
+            - cannot_use
+            - no_scopes
+            - needs_tenant
+            - api_unavailable
+            - paused
+            - failing
+            - credential_missing
+            - credential_expired
+            - credential_for_another_server
+            - vault_unavailable
+        since:
+          type: string
+          format: date-time
+        until:
+          type: string
+          format: date-time
+    Relationship:
+      type: object
+      additionalProperties: false
+      required:
+        - resource
+        - relation
+        - subject
+      properties:
+        resource:
+          type: object
+          additionalProperties: false
+          required:
+            - type
+            - id
+          properties:
+            type:
+              type: string
+              description: A resource type of the application
+            id:
+              type: string
+              minLength: 1
+              maxLength: 255
+        relation:
+          type: string
+          description: A stored relation of the resource type
+        subject:
+          type: object
+          additionalProperties: false
+          required:
+            - type
+            - id
+          properties:
+            type:
+              type: string
+              description: "`user`, or a resource type"
+            id:
+              type: string
+              minLength: 1
+              maxLength: 255
+              description: A user may be named by its ID or external ID; the user ID is stored.
+            relation:
+              type: string
+              description: For a set of subjects, such as the members of a group
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+    RelationshipWrite:
+      type: object
+      additionalProperties: false
+      description: At most 100 changes in all, applied atomically; deletes first.
+      properties:
+        writes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Relationship"
+        deletes:
+          type: array
+          items:
+            $ref: "#/components/schemas/Relationship"
+    RelationshipPage:
+      type: object
+      additionalProperties: false
+      required:
+        - relationships
+      properties:
+        relationships:
+          type: array
+          items:
+            $ref: "#/components/schemas/Relationship"
+        next_after:
+          type: string
+          description: Pass as "after" for the next page. Absent on the last page.
+    TenantDomain:
+      type: object
+      additionalProperties: false
+      required:
+        - domain
+        - state
+        - policy
+        - record_name
+        - record_value
+      properties:
+        domain:
+          type: string
+        state:
+          type: string
+          enum:
+            - pending_verification
+            - verified
+            - lapsed
+          description: The record is read again every day. When it is missing for 7 days the domain is lapsed and its policy rests, until the record is back.
+        policy:
+          type: string
+          enum:
+            - none
+            - join
+            - manage
+          description: What happens to people who prove an address at the domain.
+        record_name:
+          type: string
+          description: The name of the TXT record that proves the domain.
+        record_value:
+          type: string
+        verified_at:
+          type: string
+          format: date-time
+        missing_since:
+          type: string
+          format: date-time
+          description: Present while the record is missing.
+    ConnectionChanges:
+      type: object
+      additionalProperties: false
+      properties:
+        protocol:
+          type: string
+          enum:
+            - oidc
+            - saml
+          default: oidc
+          description: OpenID Connect or SAML 2.0. Chosen when the connection is created; it cannot be changed later.
+        name:
+          type: string
+          minLength: 1
+          maxLength: 60
+          description: People see it on the sign-in page.
+        issuer:
+          type: string
+          format: uri
+          maxLength: 512
+          description: OpenID Connect only, and required there. https, and http on localhost in development applications.
+        client_id:
+          type: string
+          maxLength: 512
+          description: OpenID Connect only.
+        client_secret:
+          type: string
+          maxLength: 4096
+          writeOnly: true
+          description: OpenID Connect only. Kept encrypted and never returned.
+        metadata_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          description: SAML only. The address of the metadata of the provider. New signing certificates are picked up from there.
+        metadata:
+          type: string
+          maxLength: 49152
+          writeOnly: true
+          description: SAML only. The metadata document itself, for a provider that has no address for it.
+        domains:
+          type: array
+          maxItems: 20
+          items:
+            type: string
+            maxLength: 230
+          description: Replaces the list. One connection per domain.
+        required:
+          type: boolean
+          default: false
+          description: People with an address in a verified domain can sign in only through this connection.
+        create_users:
+          type: boolean
+          default: true
+          description: Create a user at the first sign-in when the address is new.
+        paused:
+          type: boolean
+    ConnectionDomain:
+      type: object
+      additionalProperties: false
+      required:
+        - domain
+        - state
+        - record_name
+        - record_value
+      properties:
+        domain:
+          type: string
+        state:
+          type: string
+          enum:
+            - pending_verification
+            - verified
+          description: Domains of development applications are verified at once.
+        record_name:
+          type: string
+          description: The name of the TXT record that proves the domain.
+        record_value:
+          type: string
+        verified_at:
+          type: string
+          format: date-time
+    ConnectionFailure:
+      type: object
+      additionalProperties: false
+      required:
+        - reason
+      properties:
+        reason:
+          type: string
+        detail:
+          type: string
+        at:
+          type: string
+          format: date-time
+    Connection:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - name
+        - protocol
+        - issuer
+        - redirect_uri
+        - client_id
+        - has_client_secret
+        - domains
+        - required
+        - create_users
+        - state
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        protocol:
+          type: string
+          enum:
+            - oidc
+            - saml
+        issuer:
+          type: string
+          description: The issuer or, with SAML, the entity ID of the provider. Empty while its metadata is missing.
+        redirect_uri:
+          type: string
+          format: uri
+          description: Register this address at the provider. SAML calls it assertion consumer service.
+        entity_id:
+          type: string
+          format: uri
+          description: SAML only. Our entity ID, which is also the address of our metadata.
+        metadata_url:
+          type: string
+          format: uri
+          description: SAML only.
+        sign_in_url:
+          type: string
+          format: uri
+          description: SAML only. Where the provider takes sign-in requests.
+        certificates:
+          type: array
+          description: SAML only. The certificates the provider signs with.
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - fingerprint
+              - expires_at
+            properties:
+              fingerprint:
+                type: string
+                description: SHA-256, in hexadecimal.
+              expires_at:
+                type: string
+                format: date-time
+        client_id:
+          type: string
+        has_client_secret:
+          type: boolean
+        change_saved_at:
+          type: string
+          format: date-time
+          description: Present while the company has saved new settings in the setup portal that are not in use yet.
+        domains:
+          type: array
+          items:
+            $ref: "#/components/schemas/ConnectionDomain"
+        required:
+          type: boolean
+        create_users:
+          type: boolean
+        state:
+          type: string
+          enum:
+            - incomplete
+            - active
+            - paused
+        last_success_at:
+          type: string
+          format: date-time
+        failure:
+          $ref: "#/components/schemas/ConnectionFailure"
+        created_at:
+          type: string
+          format: date-time
+    Webhook:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - url
+        - event_types
+        - state
+        - signature
+        - rotating
+        - created_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        url:
+          type: string
+          format: uri
+        event_types:
+          type: array
+          items:
+            type: string
+        state:
+          type: string
+          enum:
+            - active
+            - disabled
+        disabled_reason:
+          type: string
+          enum:
+            - by_administrator
+            - by_application
+            - failing
+          description: "by_application: the application turned it off, and only the application can turn it on again."
+        signature:
+          type: string
+          enum:
+            - secret
+            - public_key
+        rotating:
+          type: boolean
+          description: Two secrets or keys sign while true.
+        created_at:
+          type: string
+          format: date-time
+        secret:
+          type: string
+          pattern: ^whsec_
+          description: Only in the response that created it, and only with the signature "secret".
+        public_key:
+          type: string
+          pattern: ^whpk_
+          description: The current public key, only with the signature "public_key".
+    WebhookDelivery:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - event_id
+        - event_type
+        - state
+        - attempts
+        - created_at
+        - event
+      properties:
+        id:
+          type: string
+          format: uuid
+        event_id:
+          type: string
+          format: uuid
+          description: Sent as webhook-id.
+        event_type:
+          type: string
+        state:
+          type: string
+          enum:
+            - pending
+            - delivered
+            - failed
+        attempts:
+          type: integer
+        last_status:
+          type: integer
+        last_error:
+          type: string
+          description: status_<code>, unreachable, blocked_address, redirect_not_followed, secret_unreadable or endpoint_<state>
+        next_attempt_at:
+          type: string
+          format: date-time
+        created_at:
+          type: string
+          format: date-time
+        delivered_at:
+          type: string
+          format: date-time
+        event:
+          type: object
+          description: The CloudEvent sent as the body.
+    Invitation:
+      type: object
+      additionalProperties: false
+      required:
+        - id
+        - email
+        - roles
+        - created_at
+        - expires_at
+      properties:
+        id:
+          type: string
+          format: uuid
+        email:
+          type: string
+        roles:
+          type: array
+          items:
+            type: string
+        created_at:
+          type: string
+          format: date-time
+        expires_at:
+          type: string
+          format: date-time
+    Member:
+      type: object
+      additionalProperties: false
+      required:
+        - user_id
+        - state
+        - managed
+        - roles
+      properties:
+        user_id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        email:
+          type: string
+        state:
+          type: string
+          enum:
+            - active
+            - suspended
+          description: A suspended account works nowhere.
+        managed:
+          type: boolean
+          description: Whether this tenant manages the account and can suspend it.
+        roles:
+          type: array
+          items:
+            type: string
+          description: Roles in this tenant only.
