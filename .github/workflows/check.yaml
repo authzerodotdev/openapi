@@ -23,6 +23,8 @@ jobs:
       - name: Generate types from every description and compile them
         run: |
           mkdir types && npm install --no-save openapi-typescript@7.13.0 typescript@5
+          # openapi-typescript does not know the method QUERY of OpenAPI 3.2 yet.
+          yq --inplace 'del(.paths[].query)' openapi/relay.yaml
           for file in openapi/*.yaml; do
             npx openapi-typescript "$file" --output "types/$(basename "$file" .yaml).ts"
           done
